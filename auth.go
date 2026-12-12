@@ -44,12 +44,14 @@ func NewAuthenticator() (*Authenticator, error) {
 
 // AuthorizationURL builds the /authorize URL to redirect users
 // to Auth0's Universal Login page.
+// These are potentially two calls. One to /authorize then another to /u/login on auth0 (with auth0's own state param) if user is not logged in.
 func (a *Authenticator) AuthorizationURL(state string) string {
 	u, _ := url.Parse("https://" + a.Domain + "/authorize")
 	params := url.Values{
 		"response_type": {"code"},
 		"client_id":     {a.ClientID},
 		"redirect_uri":  {a.CallbackURL},
+		"audience":      {"https://myapp-api"},
 		"scope":         {"openid profile email"},
 		"state":         {state},
 	}

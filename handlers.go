@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/gob"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -31,7 +32,7 @@ func initSessionStore() {
 
 // HomeHandler renders the home page or redirects to /user if already logged in.
 func HomeHandler(w http.ResponseWriter, r *http.Request) {
-	session, _ := store.Get(r, "auth-session")
+	session, _ := store.Get(r, "hamza-session")
 	if session.Values["profile"] != nil {
 		http.Redirect(w, r, "/user", http.StatusSeeOther)
 		return
@@ -42,6 +43,7 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // LoginHandler redirects the user to Auth0's Universal Login page.
+// Adds random state value inside cookie
 func LoginHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		state, err := generateRandomState()
@@ -50,7 +52,7 @@ func LoginHandler(auth *Authenticator) http.HandlerFunc {
 			return
 		}
 
-		session, _ := store.Get(r, "auth-session")
+		session, _ := store.Get(r, "hamza-session")
 		session.Values["state"] = state
 		if err := session.Save(r, w); err != nil {
 			http.Error(w, "Internal error", http.StatusInternalServerError)
@@ -64,7 +66,7 @@ func LoginHandler(auth *Authenticator) http.HandlerFunc {
 // CallbackHandler handles the callback from Auth0 after authentication.
 func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		session, _ := store.Get(r, "auth-session")
+		session, _ := store.Get(r, "hamza-session")
 
 		// Verify the state parameter to prevent CSRF attacks.
 		if r.URL.Query().Get("state") != session.Values["state"] {
@@ -78,6 +80,7 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 			RedirectURI: auth.CallbackURL,
 		}, oauth.IDTokenValidationOptions{})
 		if err != nil {
+			log.Printf("token exchange failed: %v", err)
 			http.Error(w, "Failed to exchange authorization code for token", http.StatusUnauthorized)
 			return
 		}
@@ -107,7 +110,7 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 
 // UserHandler displays the authenticated user's profile.
 func UserHandler(w http.ResponseWriter, r *http.Request) {
-	session, _ := store.Get(r, "auth-session")
+	session, _ := store.Get(r, "hamza-session")
 	profile, ok := session.Values["profile"].(map[string]interface{})
 	if !ok {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -122,7 +125,7 @@ func UserHandler(w http.ResponseWriter, r *http.Request) {
 // LogoutHandler clears the session and redirects to Auth0's logout endpoint.
 func LogoutHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		session, _ := store.Get(r, "auth-session")
+		session, _ := store.Get(r, "hamza-session")
 		session.Options.MaxAge = -1
 		session.Save(r, w)
 
