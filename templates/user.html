@@ -19,40 +19,138 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        padding: 2rem 1rem;
       }
       .container {
         text-align: center;
-        padding: 3rem;
+        padding: 2.5rem;
         background: #1a1a2e;
         border-radius: 16px;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-        max-width: 440px;
-        width: 90%;
+        max-width: 720px;
+        width: 100%;
       }
       img {
-        width: 96px;
-        height: 96px;
+        width: 88px;
+        height: 88px;
         border-radius: 50%;
-        margin-bottom: 1.5rem;
+        margin-bottom: 1rem;
       }
       h1 {
         font-size: 1.75rem;
         color: #f8fafc;
-        margin-bottom: 0.5rem;
+        margin-bottom: 0.4rem;
+      }
+      h2 {
+        font-size: 1.15rem;
+        color: #f8fafc;
+        margin-bottom: 0.35rem;
       }
       p {
         color: #94a3b8;
-        margin-bottom: 0.5rem;
+        margin-bottom: 0.4rem;
       }
       .btn {
         display: inline-block;
-        margin-top: 1.5rem;
-        padding: 0.85rem 2.5rem;
+        margin-top: 1.25rem;
+        padding: 0.75rem 2rem;
         background: linear-gradient(135deg, #635bff, #4f46e5);
         color: #fff;
         text-decoration: none;
         border-radius: 8px;
         font-weight: 600;
+      }
+      .api-demo {
+        margin-top: 2rem;
+        padding-top: 1.75rem;
+        border-top: 1px solid #2d2d4a;
+        text-align: left;
+      }
+      .api-subtitle {
+        font-size: 0.9rem;
+        color: #94a3b8;
+        margin-bottom: 1rem;
+      }
+      .api-subtitle code {
+        color: #00d4aa;
+      }
+      .btn-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 0.65rem;
+        margin-bottom: 1.25rem;
+      }
+      .api-btn {
+        cursor: pointer;
+        padding: 0.7rem 0.9rem;
+        border-radius: 8px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-align: left;
+        transition: border-color 0.15s, transform 0.15s;
+      }
+      .api-btn:hover {
+        border-color: #635bff;
+        transform: translateY(-1px);
+      }
+      .api-btn span {
+        display: block;
+        font-weight: 400;
+        font-size: 0.75rem;
+        color: #94a3b8;
+        margin-top: 0.2rem;
+      }
+      .api-btn.danger:hover {
+        border-color: #f87171;
+      }
+      .response-box {
+        background: #0b1120;
+        border: 1px solid #1e293b;
+        border-radius: 10px;
+        padding: 1rem;
+      }
+      .response-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem;
+        margin-bottom: 0.75rem;
+        font-size: 0.8rem;
+        color: #94a3b8;
+      }
+      .badge {
+        display: inline-block;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 0.75rem;
+        background: #334155;
+        color: #f8fafc;
+      }
+      .badge.ok {
+        background: #065f46;
+        color: #6ee7b7;
+      }
+      .badge.warn {
+        background: #78350f;
+        color: #fcd34d;
+      }
+      .badge.err {
+        background: #7f1d1d;
+        color: #fca5a5;
+      }
+      pre {
+        margin: 0;
+        overflow-x: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.82rem;
+        line-height: 1.5;
+        color: #e2e8f0;
+        white-space: pre-wrap;
+        word-break: break-word;
       }
     </style>
   </head>
@@ -63,6 +161,102 @@
       <p>{{.email}}</p>
       <p>@{{.nickname}}</p>
       <a href="/logout" class="btn">Sign Out</a>
+
+      <section class="api-demo">
+        <h2>Protected Resource API Demo</h2>
+        <p class="api-subtitle">
+          Calls <code>{{.api_base_url}}</code> from the Go web server using the
+          <code>HttpOnly</code> session access token (never exposed to browser JS).
+        </p>
+
+        <div class="btn-grid">
+          <button type="button" class="api-btn" data-target="public">
+            GET /api/public
+            <span>Public endpoint &mdash; no token sent</span>
+          </button>
+          <button type="button" class="api-btn" data-target="private">
+            GET /api/private
+            <span>Protected &mdash; sends session access token</span>
+          </button>
+          <button type="button" class="api-btn" data-target="private-scoped">
+            GET /api/private-scoped
+            <span>Requires scope: {{.required_scope}}</span>
+          </button>
+          <button type="button" class="api-btn danger" data-target="private-no-token">
+            GET /api/private (No Token)
+            <span>Demonstrates 401 missing_token</span>
+          </button>
+          <button type="button" class="api-btn danger" data-target="private-tampered">
+            GET /api/private (Tampered)
+            <span>Demonstrates 401 invalid_token</span>
+          </button>
+        </div>
+
+        <div class="response-box">
+          <div class="response-meta">
+            <span id="status-badge" class="badge">Ready</span>
+            <span id="request-info">Select a scenario above to call the API.</span>
+          </div>
+          <pre id="response-body">{}</pre>
+        </div>
+      </section>
     </div>
+
+    <script>
+      const badgeEl = document.getElementById("status-badge");
+      const infoEl = document.getElementById("request-info");
+      const bodyEl = document.getElementById("response-body");
+
+      function badgeClass(code) {
+        if (code >= 200 && code < 300) return "badge ok";
+        if (code === 403) return "badge warn";
+        if (code >= 400) return "badge err";
+        return "badge";
+      }
+
+      document.querySelectorAll(".api-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const target = btn.dataset.target;
+          badgeEl.className = "badge";
+          badgeEl.textContent = "Calling...";
+          infoEl.textContent = "Sending request via web client server...";
+          bodyEl.textContent = "";
+
+          try {
+            const res = await fetch("/call-api?target=" + encodeURIComponent(target), {
+              method: "POST",
+            });
+            const data = await res.json();
+            const status = data.status_code || res.status;
+
+            badgeEl.className = badgeClass(status);
+            badgeEl.textContent = data.status_text || String(status);
+
+            if (data.request) {
+              infoEl.textContent =
+                data.request.method +
+                " " +
+                data.request.url +
+                " (" +
+                data.request.token_mode +
+                ")";
+            } else {
+              infoEl.textContent = "Web client proxy response";
+            }
+
+            bodyEl.textContent = JSON.stringify(
+              data.body !== undefined ? data.body : data,
+              null,
+              2
+            );
+          } catch (err) {
+            badgeEl.className = "badge err";
+            badgeEl.textContent = "Error";
+            infoEl.textContent = "Request failed";
+            bodyEl.textContent = String(err);
+          }
+        });
+      });
+    </script>
   </body>
 </html>

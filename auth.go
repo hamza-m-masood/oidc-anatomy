@@ -15,6 +15,8 @@ type Authenticator struct {
 	Domain      string
 	ClientID    string
 	CallbackURL string
+	Audience    string
+	Scope       string
 }
 
 // NewAuthenticator creates and configures a new Authenticator.
@@ -23,6 +25,14 @@ func NewAuthenticator() (*Authenticator, error) {
 	clientID := os.Getenv("AUTH0_CLIENT_ID")
 	clientSecret := os.Getenv("AUTH0_CLIENT_SECRET")
 	callbackURL := os.Getenv("AUTH0_CALLBACK_URL")
+	audience := os.Getenv("AUTH0_AUDIENCE")
+	if audience == "" {
+		audience = "https://myapp-api"
+	}
+	requiredScope := os.Getenv("API_REQUIRED_SCOPE")
+	if requiredScope == "" {
+		requiredScope = "read:messages"
+	}
 
 	authClient, err := authentication.New(
 		context.Background(),
@@ -39,6 +49,8 @@ func NewAuthenticator() (*Authenticator, error) {
 		Domain:         domain,
 		ClientID:       clientID,
 		CallbackURL:    callbackURL,
+		Audience:       audience,
+		Scope:          "openid profile email " + requiredScope,
 	}, nil
 }
 
@@ -51,8 +63,8 @@ func (a *Authenticator) AuthorizationURL(state string) string {
 		"response_type": {"code"},
 		"client_id":     {a.ClientID},
 		"redirect_uri":  {a.CallbackURL},
-		"audience":      {"https://myapp-api"},
-		"scope":         {"openid profile email"},
+		"audience":      {a.Audience},
+		"scope":         {a.Scope},
 		"state":         {state},
 	}
 	u.RawQuery = params.Encode()

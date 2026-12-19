@@ -28,6 +28,7 @@ func main() {
 	mux.HandleFunc("/login", LoginHandler(auth))
 	mux.HandleFunc("/callback", CallbackHandler(auth))
 	mux.HandleFunc("/user", UserHandler)
+	mux.HandleFunc("/call-api", CallAPIHandler)
 	mux.HandleFunc("/logout", LogoutHandler(auth))
 
 	log.Print("Server listening on http://localhost:3000/")
