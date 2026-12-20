@@ -1,12 +1,12 @@
 package main
 
 import (
+	"context"
 	"html/template"
 	"log"
 	"net/http"
 	"time"
 
-	"github.com/auth0/go-auth0/v2/authentication"
 	"github.com/joho/godotenv"
 )
 
@@ -14,26 +14,25 @@ var templates *template.Template
 
 func main() {
 	// .env file is optional; in Docker, env vars come from --env-file flag.
-	godotenv.Load()
+	_ = godotenv.Load()
 
 	initSessionStore()
 
 	traffic := NewTrafficRecorder(defaultMaxTrafficEntries)
-	auth0Client := traffic.BackchannelClient("Client → Auth0", 0)
+	oidcClient := traffic.BackchannelClient("Client → OIDC Provider", 15*time.Second)
 
-	auth, err := NewAuthenticator(
-		authentication.WithClient(auth0Client),
-	)
+	initCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	auth, err := NewAuthenticator(initCtx, oidcClient)
+	cancel()
 	if err != nil {
-		log.Fatalf("Failed to initialize the authenticator: %v", err)
+		log.Fatalf("Failed to initialize the OIDC authenticator: %v", err)
 	}
-	auth.HTTPClient = auth0Client
 
 	templates = template.Must(template.ParseGlob("templates/*.html"))
 
 	mux := newServerMux(auth, traffic)
 
-	log.Print("Server listening on http://localhost:3000/")
+	log.Printf("OIDC Anatomy listening on http://localhost:3000/ (provider: %s)", auth.IssuerURL)
 	if err := http.ListenAndServe("0.0.0.0:3000", mux); err != nil {
 		log.Fatalf("There was an error with the http server: %v", err)
 	}
@@ -41,10 +40,10 @@ func main() {
 
 func newServerMux(auth *Authenticator, traffic *TrafficRecorder) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", HomeHandler)
+	mux.HandleFunc("/", HomeHandler(auth))
 	mux.Handle("/login", traffic.WrapFrontchannel(LoginHandler(auth)))
 	mux.Handle("/callback", traffic.WrapFrontchannel(CallbackHandler(auth)))
-	mux.HandleFunc("/user", UserHandler)
+	mux.HandleFunc("/user", UserHandler(auth))
 	mux.HandleFunc("/call-api", NewCallAPIHandler(apiBaseURL(), traffic.BackchannelClient("Client → Resource API", 5*time.Second)))
 	mux.HandleFunc("/session/tokens", SessionTokensHandler(auth, traffic))
 	mux.HandleFunc("/oauth/refresh", RefreshTokenHandler(auth))

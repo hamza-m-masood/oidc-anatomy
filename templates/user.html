@@ -578,7 +578,7 @@
       <div class="topbar-inner">
         <div class="app-wordmark">
           <strong>oidc-anatomy</strong>
-          <span>Signed in</span>
+          <span>{{if .provider_host}}{{.provider_host}}{{else}}Signed in{{end}}</span>
         </div>
         <div class="user-bar">
           {{if .picture}}<img class="user-avatar" src="{{.picture}}" alt="Profile picture" />{{end}}
@@ -846,7 +846,7 @@
         });
 
         async function runRefreshToken() {
-          setStatus(null, "Refreshing...", "Sending grant_type=refresh_token to Auth0 /oauth/token...", false);
+          setStatus(null, "Refreshing...", "Sending grant_type=refresh_token to the OIDC token endpoint...", false);
           if (refreshBtn) refreshBtn.disabled = true;
           try {
             const res = await fetch("/oauth/refresh", { method: "POST" });
@@ -855,12 +855,12 @@
               setStatus(res.status, "HTTP " + res.status, data.message || data.error || "Refresh failed", true);
             } else {
               const rot = data.rotated
-                ? "Refresh token ROTATED by Auth0."
+                ? "Refresh token ROTATED by the provider."
                 : "Refresh token reused (rotation not enabled or unchanged).";
               setStatus(
                 200,
                 "200 Refreshed",
-                "Refresh #" + data.refresh_count + " succeeded — " + rot + " Inspect backchannel /oauth/token below.",
+                "Refresh #" + data.refresh_count + " succeeded — " + rot + " Inspect the backchannel token request below.",
                 false
               );
               await loadSessionTokens();
@@ -879,7 +879,7 @@
 
         if (replayBtn) {
           replayBtn.addEventListener("click", async () => {
-            setStatus(null, "Replaying...", "Re-sending consumed authorization code to Auth0 /oauth/token...", false);
+            setStatus(null, "Replaying...", "Re-sending consumed authorization code to the OIDC token endpoint...", false);
             replayBtn.disabled = true;
             try {
               const res = await fetch("/oauth/replay-code", { method: "POST" });
@@ -888,7 +888,7 @@
               setStatus(
                 status,
                 data.status_text || "HTTP " + status,
-                data.message || data.error || "Replay completed — inspect /oauth/token below.",
+                data.message || data.error || "Replay completed — inspect the backchannel token request below.",
                 Boolean(data.rejected) || status >= 400
               );
             } catch (err) {
@@ -972,9 +972,13 @@
           const decoded = tryDecodeJWT(rawToken);
           const isJWT = Boolean(decoded);
           const expMs = tokenExpiryMs(decoded, fallbackExpIso);
-          const audVal = isJWT ? formatAud(decoded.payload.aud) : "(opaque — readable only by Auth0)";
+          const audVal = isJWT ? formatAud(decoded.payload.aud) : "(opaque — readable only by the OIDC provider)";
+          const scpClaim = isJWT && decoded.payload.scp
+            ? (Array.isArray(decoded.payload.scp) ? decoded.payload.scp.join(" ") : String(decoded.payload.scp))
+            : "";
           const scopeVal =
             (isJWT && typeof decoded.payload.scope === "string" && decoded.payload.scope) ||
+            scpClaim ||
             scopeFallback ||
             "(none)";
           const algVal = isJWT ? decoded.header.alg || "?" : "opaque";
@@ -1093,7 +1097,7 @@
                 '<button type="button" id="tok-refresh-now" class="tok-btn primary">Refresh access token</button>' +
                 '<button type="button" class="tok-btn tok-copy-btn" data-kind="refresh">Copy raw</button>' +
                 "</div>"
-              : '<p class="tok-muted">No <code>refresh_token</code> in session. Auth0 only issues one when <code>offline_access</code> is requested and enabled on the API.</p>' +
+              : '<p class="tok-muted">No <code>refresh_token</code> in session. Providers only issue one when <code>offline_access</code> is requested and allowed for the client/API.</p>' +
                 '<div class="tok-actions">' +
                 '<a class="tok-btn primary" href="/login?pkce=1&offline_access=1">Re-login with offline_access</a>' +
                 "</div>") +

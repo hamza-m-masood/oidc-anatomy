@@ -1,31 +1,61 @@
-# OIDC Anatomy
+<p align="center">
+  <img src="assets/oidc-gopher.png" alt="OIDC Anatomy Gopher Mascot" width="220" />
+</p>
 
-An interactive Go workbench for dissecting **OpenID Connect (OIDC)** and **OAuth 2.0** flows end to end—separating an **OIDC Web Client** (`:3000`) with a live frontchannel/backchannel HTTP Traffic Inspector from a **Protected Resource API** (`:8080`) that validates JWT access tokens against Auth0's JWKS.
+<h1 align="center">OIDC Anatomy</h1>
+
+<p align="center">
+  An interactive, provider-agnostic Go workbench for dissecting <strong>OpenID Connect (OIDC)</strong> and <strong>OAuth 2.0</strong> flows end to end.
+</p>
+
+Separates an **OIDC Web Client** (`:3000`) with a live frontchannel/backchannel HTTP Traffic Inspector from a **Protected Resource API** (`:8080`) that validates JWT access tokens against any OIDC provider's discovered JWKS.
+
+Works with **any standard OIDC provider** supporting Discovery (`/.well-known/openid-configuration`), including **Keycloak**, **Auth0**, **Okta**, **Microsoft Entra ID**, **Google**, **Amazon Cognito**, and **Dex**.
 
 ## Architecture
 
 ```
-Browser ──► Web Client (:3000) ──► Auth0 Universal Login (/authorize, /oauth/token)
+Browser ──► Web Client (:3000) ──► Any OIDC Provider (via /.well-known/openid-configuration)
+                 │                  authorization_endpoint, token_endpoint,
+                 │                  userinfo_endpoint, jwks_uri, end_session_endpoint
                  │
                  │  Authorization: Bearer <access_token>
                  ▼
             Resource Server API (:8080)
-                 │  Fetches public signing keys from
-                 │  https://<AUTH0_DOMAIN>/.well-known/jwks.json
+                 │  Discovers jwks_uri via <OIDC_ISSUER_URL>/.well-known/openid-configuration
                  ▼
-            Validates RS256 signature, iss, aud, exp, and scope/permissions
+            Validates RS*/ES*/PS*/EdDSA signature, iss, aud, exp, and scope/scp/permissions
 ```
 
-Notice that the Resource Server (`cmd/api`) **only** needs `AUTH0_DOMAIN` and `AUTH0_AUDIENCE`. It never needs `AUTH0_CLIENT_SECRET` or `SESSION_SECRET`—it verifies access tokens cryptographically using Auth0's public JWKS keys.
+Notice that the Resource Server (`cmd/api`) **only** needs `OIDC_ISSUER_URL` and `OIDC_AUDIENCE`. It never needs `OIDC_CLIENT_SECRET` or `SESSION_SECRET`—it discovers public signing keys dynamically via OIDC Discovery and verifies access tokens cryptographically.
 
-## Prerequisites
+## Configuration
 
-1. Copy `.env.example` to `.env` and populate your Auth0 values.
-2. In your Auth0 Dashboard (**Applications → APIs**), ensure you have an API resource with identifier `https://myapp-api` (or your `AUTH0_AUDIENCE`).
-3. To test `200 OK` on `/api/private-scoped`, add the `read:messages` permission to your Auth0 API under **Permissions** (and enable RBAC / grant it if using RBAC). Without that scope/permission, `/api/private-scoped` demonstrates a `403 Forbidden (insufficient_scope)` response.
-4. To test `offline_access` and `POST /oauth/refresh`:
-   - In **Applications → APIs → your API → Settings → Access Settings**, enable **Allow Offline Access**.
-   - In **Applications → Applications → your app → Settings → Advanced Settings → Grant Types**, ensure **Refresh Token** is checked (and optionally enable **Refresh Token Rotation** under **Settings** to observe rotation in the Session & Tokens inspector).
+Copy `.env.example` to `.env` and configure your OIDC provider:
+
+| Variable | Required | Description |
+|---|---|---|
+| `OIDC_ISSUER_URL` | Yes | Issuer base URL (e.g. `http://localhost:8081/realms/demo`, `https://your-tenant.auth0.com/`, `https://your-org.okta.com/oauth2/default`) |
+| `OIDC_CLIENT_ID` | Web Client | Registered OIDC client ID |
+| `OIDC_CLIENT_SECRET` | Confidential clients | Client secret (leave empty for public PKCE-only clients) |
+| `OIDC_CALLBACK_URL` | No | Redirect URI (default `http://localhost:3000/callback`) |
+| `OIDC_AUDIENCE` | API Server | Expected JWT `aud` claim for `:8080` (and optional authorize param on `:3000`) |
+| `OIDC_AUDIENCE_PARAM` | No | Authorize query param for `OIDC_AUDIENCE`: `audience` (default, Auth0), `resource` (RFC 8707), or `none` (Keycloak/Okta/Google) |
+| `OIDC_SCOPES` | No | Base scopes (default `openid profile email`) |
+| `OIDC_LOGOUT_URL` | No | Optional override for discovered `end_session_endpoint` |
+| `OIDC_JWT_ALGORITHMS` | No | Comma-separated JWT algorithms allowed by `:8080` (default: `RS256,RS384,RS512,ES256,ES384,ES512,PS256,EdDSA`) |
+| `SESSION_SECRET` | Web Client | Secret key for signing the `HttpOnly` session cookie |
+| `API_REQUIRED_SCOPE` | No | Scope/permission enforced by `/api/private-scoped` (default `read:messages`) |
+
+> **Backward compatibility:** Existing `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, and `AUTH0_CALLBACK_URL` environment variables continue to work automatically as fallbacks.
+
+### Provider Quick Notes
+
+- **Keycloak**: Set `OIDC_ISSUER_URL=http://localhost:8081/realms/<realm>`, `OIDC_AUDIENCE_PARAM=none`, and configure an Audience mapper (matching `OIDC_AUDIENCE`) plus a `read:messages` client scope if testing `/api/private-scoped`.
+- **Auth0**: Set `OIDC_ISSUER_URL=https://<tenant>.auth0.com/` (note trailing slash) and `OIDC_AUDIENCE=https://myapp-api`. To test `/api/private-scoped`, add `read:messages` under your API's **Permissions**. To test `offline_access` / `POST /oauth/refresh`, enable **Allow Offline Access** on the API and **Refresh Token** under the Application's Grant Types.
+- **Okta**: Set `OIDC_ISSUER_URL=https://<org>.okta.com/oauth2/default`, `OIDC_AUDIENCE=api://default`, and `OIDC_AUDIENCE_PARAM=none`. The Resource API supports Okta's `scp` array claim automatically.
+- **Microsoft Entra ID**: Set `OIDC_ISSUER_URL=https://login.microsoftonline.com/<tenant-id>/v2.0`, `OIDC_AUDIENCE_PARAM=none`, and set `API_REQUIRED_SCOPE` to your exposed API scope (e.g. `api://<app-id>/read:messages`). The Resource API supports Entra's space-delimited `scp` claim automatically.
+- **Google**: Set `OIDC_ISSUER_URL=https://accounts.google.com`, `OIDC_AUDIENCE_PARAM=none`, and `API_REQUIRED_SCOPE=` (empty) to inspect Google OIDC login, PKCE, ID token verification, and UserInfo (Google issues opaque access tokens, so `:8080` JWT calls are skipped).
 
 ## Running the Demo
 
@@ -35,7 +65,7 @@ Start both servers in separate terminals:
 # Terminal 1 — Protected Resource API (http://localhost:8080)
 go run ./cmd/api
 
-# Terminal 2 — OAuth Web Client (http://localhost:3000)
+# Terminal 2 — OIDC Web Client (http://localhost:3000)
 go run .
 ```
 
@@ -44,15 +74,15 @@ go run .
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/` | `GET` | Login Flow Options bar (`pkce`, `offline_access`, `omit_audience`, `drop_scope`, `break_state`) + Traffic Inspector |
-| `/login` | `GET` | Starts Authorization Code flow (supports `?pkce=1&offline_access=1&omit_audience=1&drop_scope=1&break_state=1`) |
-| `/callback` | `GET` | Verifies `state`, exchanges `code` (with PKCE `code_verifier` when enabled), renders error page on CSRF/OAuth failures |
+| `/login` | `GET` | Starts Authorization Code flow against the discovered `authorization_endpoint` |
+| `/callback` | `GET` | Verifies `state`, exchanges `code` (with PKCE `code_verifier` when enabled), cryptographically validates `id_token` via discovered JWKS, and loads profile via `userinfo_endpoint` (or ID token claims) |
 | `/user` | `GET` | Authenticated **API & Attack Lab** and **Session & Tokens** workspace + Traffic Inspector |
 | `/call-api` | `POST` | Server-side proxy to `:8080` (`?target=public\|private\|private-scoped\|private-no-token\|private-tampered`) |
 | `/session/tokens` | `GET` | Returns current server-side token bundle, PKCE parameters, refresh history, and captured JWKS entry ID |
-| `/oauth/refresh` | `POST` | Executes `grant_type=refresh_token` against Auth0 and records refresh-token rotation |
-| `/oauth/replay-code` | `POST` | Replays the consumed authorization code against `/oauth/token` to demonstrate `invalid_grant` |
-| `/jwt/verify` | `POST` | Cryptographically verifies a JWT signature (`RS256`–`RS512`, `ES256`–`ES512`) against `/.well-known/jwks.json` |
-| `/logout` | `GET` | Clears session cookie and in-memory token vault, redirects to Auth0 `/v2/logout` |
+| `/oauth/refresh` | `POST` | Executes `grant_type=refresh_token` against the discovered `token_endpoint` and records refresh-token rotation |
+| `/oauth/replay-code` | `POST` | Replays the consumed authorization code against the discovered `token_endpoint` to demonstrate `invalid_grant` |
+| `/jwt/verify` | `POST` | Cryptographically verifies a JWT signature (`RS256`–`RS512`, `ES256`–`ES512`) against the discovered `jwks_uri` |
+| `/logout` | `GET` | Clears session cookie and in-memory token vault, redirects to discovered `end_session_endpoint` (OIDC RP-Initiated Logout) |
 | `/traffic`, `/traffic/stream` | `GET` / `DELETE` | JSON snapshot, SSE live stream, and clear endpoint for the HTTP Traffic Inspector |
 
 ## API Endpoints (`:8080`)
@@ -62,17 +92,17 @@ go run .
 | `GET /health` | None | Health check (`200 OK`) |
 | `GET /api/public` | None | Public JSON message (`200 OK`) |
 | `GET /api/private` | Valid JWT | Validates signature, `iss`, `aud`, `exp` and returns decoded claims (`200 OK` / `401 Unauthorized`) |
-| `GET /api/private-scoped` | Valid JWT + `read:messages` | Also enforces `read:messages` in `scope` or `permissions` (`200 OK` / `401` / `403 Forbidden`) |
+| `GET /api/private-scoped` | Valid JWT + required scope | Also enforces `API_REQUIRED_SCOPE` in `scope`, `scp` (array or string), or `permissions` (`200 OK` / `401` / `403 Forbidden`) |
 
 ## Demo Scenarios
 
 ### 1. Interactive Browser Demo
 
-1. Visit `http://localhost:3000`, pick your **Login Flow Options** (PKCE `S256` is enabled by default), and click **Sign in with Auth0**.
+1. Visit `http://localhost:3000`, pick your **Login Flow Options** (PKCE `S256` is enabled by default), and click **Sign in with OIDC**.
 2. On `/user`, use the **API & Attack Lab** tab to test:
    - `GET /api/public` → `200 OK`
    - `GET /api/private` (session access token) → `200 OK` with verified JWT claims (`sub`, `iss`, `aud`, `iat`, `exp`, `scope`, `permissions`)
-   - `GET /api/private-scoped` → `200 OK` (if `read:messages` granted) or `403 Forbidden` (`insufficient_scope`)
+   - `GET /api/private-scoped` → `200 OK` (if required scope granted) or `403 Forbidden` (`insufficient_scope`)
    - `GET /api/private` (no token) → `401 Unauthorized` (`missing_token`)
    - `GET /api/private` (tampered token) → `401 Unauthorized` (`invalid_token`) — check the API server terminal to see the detailed validation failure log
    - `POST /oauth/refresh` → exchanges `refresh_token` for a new `access_token` and tracks rotation
@@ -97,22 +127,22 @@ curl -i -H "Authorization: Bearer <ACCESS_TOKEN>" http://localhost:8080/api/priv
 
 ### 3. Interactive OAuth Learning Lab (`/` and `/user`)
 
-- **Login Flow Options (`/`)**: Toggle **PKCE (`S256`)** (`code_verifier`/`code_challenge`), **`offline_access`** (refresh tokens), **Omit `audience`** (triggers an opaque access token), **Drop required API scope** (`403` on `/api/private-scoped`), and **Break `state`** (triggers CSRF protection `400` at `/callback` with an expected vs. received `state` comparison page).
-- **Session & Tokens Inspector (`/user`)**: Side-by-side comparison of **ID Token**, **Access Token**, and **Refresh Token** with live expiry countdowns, active PKCE/flow parameters, decoded claims, and **Verify vs. JWKS** cryptographic signature checks (`RS256`/`RS384`/`RS512`/`ES256`/`ES384`/`ES512`) linked directly to the captured `/.well-known/jwks.json` entry.
+- **Login Flow Options (`/`)**: Toggle **PKCE (`S256`)** (`code_verifier`/`code_challenge`), **`offline_access`** (refresh tokens), **Omit `audience`** (triggers an opaque access token on providers that support `audience`), **Drop required API scope** (`403` on `/api/private-scoped`), and **Break `state`** (triggers CSRF protection `400` at `/callback` with an expected vs. received `state` comparison page).
+- **Session & Tokens Inspector (`/user`)**: Side-by-side comparison of **ID Token**, **Access Token**, and **Refresh Token** with live expiry countdowns, active PKCE/flow parameters, decoded claims, and **Verify vs. JWKS** cryptographic signature checks (`RS256`/`RS384`/`RS512`/`ES256`/`ES384`/`ES512`) linked directly to the captured JWKS entry.
 - **Token Lifecycle & Attack Lab (`/user`)**: Trigger `POST /oauth/refresh` (with refresh-token rotation history) and `POST /oauth/replay-code` (replays the already-redeemed authorization code to observe `invalid_grant`).
 
 ### 4. Built-in OAuth HTTP Traffic Inspector (`/` and `/user`)
 
-Both `/`, `/user`, and `/callback` error pages include a live **OAuth HTTP Traffic Inspector** panel so you can inspect the client's HTTP traffic directly in the browser without running `mitmproxy`.
+`/`, `/user`, and `/callback` error pages include a live **OAuth HTTP Traffic Inspector** panel so you can inspect the client's HTTP traffic directly in the browser without running `mitmproxy`.
 
-- **Backchannel (Blue — Server ↔ Server)**: Captures outgoing HTTP requests from the Go web client to Auth0 (`/oauth/token`, `/.well-known/jwks.json`, `/userinfo`) and the Resource Server API (`/api/*`), along with their incoming responses.
+- **Backchannel (Blue — Server ↔ Server)**: Captures outgoing HTTP requests from the Go web client to the OIDC provider (`/.well-known/openid-configuration`, token endpoint, JWKS URI, userinfo endpoint) and the Resource Server API (`/api/*`), along with their incoming responses.
 - **Frontchannel (Ochre — Browser ↔ Client)**: Captures browser-mediated OAuth hops hitting the Go client (`/login`, `/callback`, `/logout`), including query parameters, cookies, and `Location` redirects.
 - Includes live SSE updates (`GET /traffic/stream`), `All` / `Backchannel` / `Frontchannel` filters, parsed form/query/redirect tables, and collapsible decoded JWT inspection with one-click JWKS signature verification.
 - **Local development only**: The inspector intentionally displays full unredacted headers, cookies, secrets, and tokens for educational debugging. Do not expose `/traffic`, `/traffic/stream`, or `/session/tokens` in production.
 
 ### 5. MITM Token-Tampering Demo (`modify_token.py`)
 
-`modify_token.py` is a `mitmproxy` addon that replaces `access_token` in Auth0's `/oauth/token` response with `"tampered-token"`, illustrating why cryptographic JWT verification at the Resource Server catches modified tokens.
+`modify_token.py` is a `mitmproxy` addon that replaces `access_token` in token endpoint (`*/token`) responses with `"tampered-token"`, illustrating why cryptographic JWT verification at the Resource Server catches modified tokens.
 
 ## Tests
 

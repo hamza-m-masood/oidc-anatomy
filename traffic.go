@@ -510,7 +510,11 @@ func formatStatusText(code int, raw string) string {
 }
 
 func describeBackchannelExchange(path, reqBody string) string {
-	if path == "/oauth/token" {
+	lowerPath := strings.ToLower(path)
+	isTokenPath := lowerPath == "/oauth/token" ||
+		strings.HasSuffix(lowerPath, "/token") ||
+		strings.Contains(reqBody, "grant_type=")
+	if isTokenPath {
 		switch {
 		case strings.Contains(reqBody, "grant_type=refresh_token"):
 			return "Token Refresh"
@@ -537,16 +541,20 @@ func describeExchange(channel ChannelType, path string) string {
 		}
 	}
 
+	lowerPath := strings.ToLower(path)
 	switch {
-	case path == "/oauth/token":
-		return "Token Exchange"
-	case path == "/.well-known/jwks.json":
-		return "JWKS Public Keys"
-	case path == "/.well-known/openid-configuration":
+	case strings.HasSuffix(lowerPath, "/.well-known/openid-configuration"):
 		return "OIDC Discovery"
-	case path == "/userinfo":
+	case strings.HasSuffix(lowerPath, "/token"):
+		return "Token Exchange"
+	case strings.HasSuffix(lowerPath, "/.well-known/jwks.json"),
+		strings.HasSuffix(lowerPath, "/jwks"),
+		strings.HasSuffix(lowerPath, "/certs"),
+		strings.HasSuffix(lowerPath, "/keys"):
+		return "JWKS Public Keys"
+	case strings.HasSuffix(lowerPath, "/userinfo"):
 		return "UserInfo Lookup"
-	case strings.HasPrefix(path, "/api/"):
+	case strings.HasPrefix(lowerPath, "/api/"):
 		return "Resource API Call"
 	default:
 		return "Backchannel HTTP Call"

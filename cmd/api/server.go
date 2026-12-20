@@ -162,7 +162,9 @@ func summarizeClaims(claims *validator.ValidatedClaims) claimsSummary {
 
 	if custom, ok := claims.CustomClaims.(*CustomClaims); ok && custom != nil {
 		summary.Scope = custom.Scope
-		summary.Scopes = custom.Scopes()
+		if scopes := custom.Scopes(); scopes != nil {
+			summary.Scopes = scopes
+		}
 		summary.GrantType = custom.GrantType
 		if custom.Permissions != nil {
 			summary.Permissions = custom.Permissions

@@ -16,11 +16,30 @@ import (
 	"github.com/auth0/go-jwt-middleware/v3/validator"
 )
 
-// CustomClaims represents Auth0-specific access token claims beyond RFC 7519 registered claims.
+// ScopeList decodes OIDC/OAuth scope claims that providers emit either as a
+// JSON array of strings (Okta/Cognito scp) or as a space-delimited string (Entra ID scp).
+type ScopeList []string
+
+func (s *ScopeList) UnmarshalJSON(data []byte) error {
+	var arr []string
+	if err := json.Unmarshal(data, &arr); err == nil {
+		*s = arr
+		return nil
+	}
+	var str string
+	if err := json.Unmarshal(data, &str); err == nil {
+		*s = strings.Fields(str)
+		return nil
+	}
+	return nil
+}
+
+// CustomClaims represents provider-agnostic access token claims beyond RFC 7519 registered claims.
 type CustomClaims struct {
-	Scope       string   `json:"scope"`
-	Permissions []string `json:"permissions"`
-	GrantType   string   `json:"gty,omitempty"`
+	Scope       string    `json:"scope"`
+	Scp         ScopeList `json:"scp"`
+	Permissions []string  `json:"permissions"`
+	GrantType   string    `json:"gty,omitempty"`
 }
 
 // Validate satisfies the validator.CustomClaims interface.
@@ -28,12 +47,24 @@ func (c *CustomClaims) Validate(ctx context.Context) error {
 	return nil
 }
 
-// Scopes returns the space-separated scope claim as a slice.
+// Scopes returns all scopes from both standard "scope" and provider "scp" claims.
 func (c *CustomClaims) Scopes() []string {
-	return strings.Fields(c.Scope)
+	raw := append(strings.Fields(c.Scope), c.Scp...)
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, s := range raw {
+		if s != "" && !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
-// HasScope reports whether the token's scope claim contains expectedScope.
+// HasScope reports whether the token's scope or scp claim contains expectedScope.
 func (c *CustomClaims) HasScope(expectedScope string) bool {
 	for _, s := range c.Scopes() {
 		if s == expectedScope {
@@ -53,27 +84,60 @@ func (c *CustomClaims) HasPermission(expectedPerm string) bool {
 	return false
 }
 
-// HasScopeOrPermission checks both standard OAuth scopes and Auth0 RBAC permissions.
+// HasScopeOrPermission checks standard OAuth scopes (scope/scp) and RBAC permissions.
 func (c *CustomClaims) HasScopeOrPermission(expected string) bool {
 	return c.HasScope(expected) || c.HasPermission(expected)
 }
 
-// NewJWTMiddleware configures JWKS-backed RS256 access token validation for an Auth0 tenant.
-func NewJWTMiddleware(domain, audience string) (*jwtmiddleware.JWTMiddleware, error) {
-	if domain == "" {
-		return nil, errors.New("AUTH0_DOMAIN is required")
-	}
-	if strings.Contains(domain, "://") {
-		return nil, errors.New("AUTH0_DOMAIN must not include https:// (use your-tenant.auth0.com)")
-	}
-	if audience == "" {
-		return nil, errors.New("AUTH0_AUDIENCE is required")
-	}
+var defaultAsymmetricAlgorithms = []validator.SignatureAlgorithm{
+	validator.RS256,
+	validator.RS384,
+	validator.RS512,
+	validator.ES256,
+	validator.ES384,
+	validator.ES512,
+	validator.PS256,
+	validator.EdDSA,
+}
 
-	// Auth0 access tokens include a trailing slash in the iss claim.
-	issuerURL, err := url.Parse("https://" + strings.TrimSuffix(domain, "/") + "/")
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse issuer URL: %w", err)
+func parseAlgorithms(raw string) []validator.SignatureAlgorithm {
+	if strings.TrimSpace(raw) == "" {
+		return defaultAsymmetricAlgorithms
+	}
+	var out []validator.SignatureAlgorithm
+	for _, part := range strings.Split(raw, ",") {
+		alg := strings.TrimSpace(part)
+		if alg != "" {
+			out = append(out, validator.SignatureAlgorithm(alg))
+		}
+	}
+	if len(out) == 0 {
+		return defaultAsymmetricAlgorithms
+	}
+	return out
+}
+
+// NewJWTMiddleware configures JWKS-backed OIDC access token validation for any
+// standard OpenID Connect issuer via /.well-known/openid-configuration.
+func NewJWTMiddleware(issuer, audience string) (*jwtmiddleware.JWTMiddleware, error) {
+	return NewJWTMiddlewareWithAlgorithms(issuer, audience, defaultAsymmetricAlgorithms)
+}
+
+// NewJWTMiddlewareWithAlgorithms configures OIDC Discovery JWKS JWT validation
+// with an explicit list of allowed signature algorithms.
+func NewJWTMiddlewareWithAlgorithms(
+	issuer, audience string,
+	algorithms []validator.SignatureAlgorithm,
+) (*jwtmiddleware.JWTMiddleware, error) {
+	if strings.TrimSpace(issuer) == "" {
+		return nil, errors.New("OIDC_ISSUER_URL (or AUTH0_DOMAIN) is required")
+	}
+	issuerURL, err := url.Parse(strings.TrimSpace(issuer))
+	if err != nil || (issuerURL.Scheme != "https" && issuerURL.Scheme != "http") || issuerURL.Host == "" {
+		return nil, fmt.Errorf("OIDC_ISSUER_URL must be a valid http(s) URL (got %q)", issuer)
+	}
+	if strings.TrimSpace(audience) == "" {
+		return nil, errors.New("OIDC_AUDIENCE (or AUTH0_AUDIENCE) is required")
 	}
 
 	provider, err := jwks.NewCachingProvider(
@@ -83,17 +147,42 @@ func NewJWTMiddleware(domain, audience string) (*jwtmiddleware.JWTMiddleware, er
 		return nil, fmt.Errorf("failed to set up JWKS provider: %w", err)
 	}
 
-	return NewJWTMiddlewareFromKeyFunc(issuerURL.String(), audience, provider.KeyFunc)
+	return NewJWTMiddlewareFromKeyFuncWithAlgorithms(issuerURL.String(), audience, provider.KeyFunc, algorithms)
 }
 
-// NewJWTMiddlewareFromKeyFunc builds the JWT middleware with a caller-supplied key function.
+// NewJWTMiddlewareFromKeyFunc builds the JWT middleware with a caller-supplied
+// single-key function (defaulting to RS256 for raw public keys).
 func NewJWTMiddlewareFromKeyFunc(
 	issuer, audience string,
 	keyFunc func(context.Context) (any, error),
 ) (*jwtmiddleware.JWTMiddleware, error) {
+	return NewJWTMiddlewareFromKeyFuncWithAlgorithms(
+		issuer,
+		audience,
+		keyFunc,
+		[]validator.SignatureAlgorithm{validator.RS256},
+	)
+}
+
+// NewJWTMiddlewareFromKeyFuncWithAlgorithms builds the JWT middleware with a
+// caller-supplied key function and allowed signing algorithms.
+func NewJWTMiddlewareFromKeyFuncWithAlgorithms(
+	issuer, audience string,
+	keyFunc func(context.Context) (any, error),
+	algorithms []validator.SignatureAlgorithm,
+) (*jwtmiddleware.JWTMiddleware, error) {
+	if len(algorithms) == 0 {
+		algorithms = defaultAsymmetricAlgorithms
+	}
+	var algOpt validator.Option
+	if len(algorithms) == 1 {
+		algOpt = validator.WithAlgorithm(algorithms[0])
+	} else {
+		algOpt = validator.WithAlgorithms(algorithms)
+	}
 	jwtValidator, err := validator.New(
 		validator.WithKeyFunc(keyFunc),
-		validator.WithAlgorithm(validator.RS256),
+		algOpt,
 		validator.WithIssuer(issuer),
 		validator.WithAudience(audience),
 		validator.WithCustomClaims(func() validator.CustomClaims {

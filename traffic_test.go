@@ -38,7 +38,7 @@ func TestBackchannelRecordingAndBodyRestoration(t *testing.T) {
 	defer upstream.Close()
 
 	client := &http.Client{
-		Transport: recorder.WrapBackchannel(upstream.Client().Transport, "Client → Auth0"),
+		Transport: recorder.WrapBackchannel(upstream.Client().Transport, "Client → OIDC Provider"),
 	}
 
 	reqBody := "grant_type=authorization_code&client_id=abc&client_secret=super-secret&code=xyz"
@@ -79,8 +79,8 @@ func TestBackchannelRecordingAndBodyRestoration(t *testing.T) {
 	if e.Channel != ChannelBackchannel {
 		t.Errorf("expected channel %q, got %q", ChannelBackchannel, e.Channel)
 	}
-	if e.Flow != "Client → Auth0" {
-		t.Errorf("expected flow Client → Auth0, got %q", e.Flow)
+	if e.Flow != "Client → OIDC Provider" {
+		t.Errorf("expected flow Client → OIDC Provider, got %q", e.Flow)
 	}
 	if e.Summary != "Token Exchange" {
 		t.Errorf("expected summary Token Exchange, got %q", e.Summary)
@@ -194,7 +194,7 @@ func TestFrontchannelAndBackchannelOrdering(t *testing.T) {
 	defer auth0Mock.Close()
 
 	backClient := &http.Client{
-		Transport: recorder.WrapBackchannel(auth0Mock.Client().Transport, "Client → Auth0"),
+		Transport: recorder.WrapBackchannel(auth0Mock.Client().Transport, "Client → OIDC Provider"),
 	}
 
 	callback := recorder.WrapFrontchannel(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auth0/go-auth0/v2/authentication/oauth"
 	"github.com/gorilla/sessions"
 )
 
@@ -36,18 +35,34 @@ func initSessionStore() {
 }
 
 // HomeHandler renders the home page or redirects to /user if already logged in.
-func HomeHandler(w http.ResponseWriter, r *http.Request) {
-	session, _ := store.Get(r, "hamza-session")
-	if session.Values["profile"] != nil {
-		http.Redirect(w, r, "/user", http.StatusSeeOther)
-		return
-	}
-	data := map[string]any{
-		"required_scope": apiRequiredScope(),
-		"audience":       auth0Audience(),
-	}
-	if err := templates.ExecuteTemplate(w, "home.html", data); err != nil {
-		http.Error(w, "Internal error", http.StatusInternalServerError)
+func HomeHandler(auth *Authenticator) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		session, _ := store.Get(r, "hamza-session")
+		if session.Values["profile"] != nil {
+			http.Redirect(w, r, "/user", http.StatusSeeOther)
+			return
+		}
+		reqScope := apiRequiredScope()
+		aud := oidcAudience()
+		providerHost := ""
+		issuerURL := ""
+		if auth != nil {
+			if auth.RequiredScope != "" {
+				reqScope = auth.RequiredScope
+			}
+			aud = auth.Audience
+			providerHost = auth.ProviderHost()
+			issuerURL = auth.IssuerURL
+		}
+		data := map[string]any{
+			"required_scope": reqScope,
+			"audience":       aud,
+			"provider_host":  providerHost,
+			"issuer_url":     issuerURL,
+		}
+		if err := templates.ExecuteTemplate(w, "home.html", data); err != nil {
+			http.Error(w, "Internal error", http.StatusInternalServerError)
+		}
 	}
 }
 
@@ -62,10 +77,11 @@ func parseLoginFlowOptions(r *http.Request) LoginFlowOptions {
 	}
 }
 
-// LoginHandler redirects the user to Auth0's Universal Login page, applying
-// any interactive OAuth learning toggles (PKCE, offline_access, scope, audience, state).
+// LoginHandler redirects the user to the OIDC provider's authorization endpoint,
+// applying any interactive OAuth learning toggles (PKCE, offline_access, scope, audience, state).
 func LoginHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		_, _ = auth.EnsureDiscovery(r.Context())
 		opts := parseLoginFlowOptions(r)
 
 		stateExpected, err := generateRandomState()
@@ -122,7 +138,7 @@ func LoginHandler(auth *Authenticator) http.HandlerFunc {
 	}
 }
 
-// CallbackHandler handles the callback from Auth0 after authentication.
+// CallbackHandler handles the OIDC authorization code callback after authentication.
 func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, _ := store.Get(r, "hamza-session")
@@ -176,22 +192,11 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 		}
 
 		// Exchange the authorization code for tokens (with PKCE if enabled for this flow).
-		var (
-			tokenSet *oauth.TokenSet
-			err      error
-		)
+		codeVerifier := ""
 		if pending != nil && pending.Options.PKCE {
-			tokenSet, err = auth.OAuth.LoginWithAuthCodeWithPKCE(r.Context(), oauth.LoginWithAuthCodeWithPKCERequest{
-				Code:         code,
-				CodeVerifier: pending.CodeVerifier,
-				RedirectURI:  auth.CallbackURL,
-			}, oauth.IDTokenValidationOptions{})
-		} else {
-			tokenSet, err = auth.OAuth.LoginWithAuthCode(r.Context(), oauth.LoginWithAuthCodeRequest{
-				Code:        code,
-				RedirectURI: auth.CallbackURL,
-			}, oauth.IDTokenValidationOptions{})
+			codeVerifier = pending.CodeVerifier
 		}
+		tokenSet, err := auth.ExchangeCode(r.Context(), code, codeVerifier)
 		if err != nil {
 			log.Printf("token exchange failed: %v", err)
 			renderCallbackError(w, http.StatusUnauthorized, callbackErrorData{
@@ -199,25 +204,48 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 				ErrorCode:  "token_exchange_failed",
 				Title:      "Authorization Code Exchange Failed",
 				Message:    err.Error(),
-				Hint:       "Inspect the backchannel POST /oauth/token request and response in the Traffic Inspector below.",
+				Hint:       "Inspect the backchannel token endpoint request and response in the Traffic Inspector below.",
 				ReturnPath: callbackReturnPath(session),
 			})
 			return
 		}
 
-		// Retrieve the user's profile information.
-		userInfo, err := auth.UserInfo(r.Context(), tokenSet.AccessToken)
-		if err != nil {
-			log.Printf("userinfo failed: %v", err)
-			renderCallbackError(w, http.StatusInternalServerError, callbackErrorData{
-				StatusCode: http.StatusInternalServerError,
-				ErrorCode:  "userinfo_failed",
-				Title:      "Failed to Fetch UserInfo",
-				Message:    err.Error(),
-				ReturnPath: callbackReturnPath(session),
-			})
-			return
+		// Cryptographically verify the OIDC ID token against the discovered JWKS.
+		var idClaims map[string]any
+		if tokenSet.IDToken != "" {
+			idClaims, err = auth.ValidateIDToken(r.Context(), tokenSet.IDToken)
+			if err != nil {
+				log.Printf("id_token validation failed: %v", err)
+				renderCallbackError(w, http.StatusUnauthorized, callbackErrorData{
+					StatusCode: http.StatusUnauthorized,
+					ErrorCode:  "invalid_id_token",
+					Title:      "ID Token Verification Failed",
+					Message:    err.Error(),
+					Hint:       "Inspect the JWKS response and decoded id_token claims in the Traffic Inspector below.",
+					ReturnPath: callbackReturnPath(session),
+				})
+				return
+			}
 		}
+
+		// Retrieve profile claims from userinfo_endpoint when available, falling
+		// back to verified ID token claims (some providers scope access tokens
+		// solely to custom APIs rather than /userinfo).
+		userClaims, err := auth.FetchUserInfo(r.Context(), tokenSet.AccessToken)
+		if err != nil {
+			log.Printf("userinfo lookup failed (falling back to id_token claims if present): %v", err)
+			if len(idClaims) == 0 {
+				renderCallbackError(w, http.StatusInternalServerError, callbackErrorData{
+					StatusCode: http.StatusInternalServerError,
+					ErrorCode:  "userinfo_failed",
+					Title:      "Failed to Fetch UserInfo",
+					Message:    err.Error(),
+					ReturnPath: callbackReturnPath(session),
+				})
+				return
+			}
+		}
+		profile := buildUserProfile(userClaims, idClaims)
 
 		now := time.Now().UTC()
 		var expiresAt time.Time
@@ -246,7 +274,7 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 			sd.Audience = pending.Audience
 			sd.RequestedScope = pending.RequestedScope
 		} else {
-			sd.RequestedScope = auth.Scope
+			sd.RequestedScope = auth.RequestedScopeFor(LoginFlowOptions{})
 		}
 
 		if oldSID, _ := session.Values["sid"].(string); oldSID != "" {
@@ -261,18 +289,37 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 		delete(session.Values, "state")
 		delete(session.Values, "access_token")
 		session.Values["sid"] = sid
-		session.Values["profile"] = map[string]interface{}{
-			"nickname": userInfo.Nickname,
-			"name":     userInfo.Name,
-			"picture":  userInfo.Picture,
-			"email":    userInfo.Email,
-		}
+		session.Values["profile"] = profile
 		if err := session.Save(r, w); err != nil {
 			http.Error(w, "Internal error", http.StatusInternalServerError)
 			return
 		}
 
 		http.Redirect(w, r, "/user", http.StatusTemporaryRedirect)
+	}
+}
+
+func buildUserProfile(userInfo, idClaims map[string]any) map[string]interface{} {
+	pick := func(keys ...string) string {
+		for _, k := range keys {
+			if userInfo != nil {
+				if s, ok := userInfo[k].(string); ok && s != "" {
+					return s
+				}
+			}
+			if idClaims != nil {
+				if s, ok := idClaims[k].(string); ok && s != "" {
+					return s
+				}
+			}
+		}
+		return ""
+	}
+	return map[string]interface{}{
+		"name":     pick("name", "preferred_username", "nickname", "email", "sub"),
+		"nickname": pick("nickname", "preferred_username"),
+		"email":    pick("email"),
+		"picture":  pick("picture"),
 	}
 }
 
@@ -307,26 +354,40 @@ func renderCallbackError(w http.ResponseWriter, status int, data callbackErrorDa
 }
 
 // UserHandler displays the authenticated user's profile and API demo panel.
-func UserHandler(w http.ResponseWriter, r *http.Request) {
-	session, _ := store.Get(r, "hamza-session")
-	profile, ok := session.Values["profile"].(map[string]interface{})
-	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
+func UserHandler(auth *Authenticator) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		session, _ := store.Get(r, "hamza-session")
+		profile, ok := session.Values["profile"].(map[string]interface{})
+		if !ok {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
 
-	data := map[string]interface{}{
-		"picture":        profile["picture"],
-		"name":           profile["name"],
-		"nickname":       profile["nickname"],
-		"email":          profile["email"],
-		"api_base_url":   apiBaseURL(),
-		"required_scope": apiRequiredScope(),
-		"audience":       auth0Audience(),
-	}
+		reqScope := apiRequiredScope()
+		aud := oidcAudience()
+		providerHost := ""
+		if auth != nil {
+			if auth.RequiredScope != "" {
+				reqScope = auth.RequiredScope
+			}
+			aud = auth.Audience
+			providerHost = auth.ProviderHost()
+		}
 
-	if err := templates.ExecuteTemplate(w, "user.html", data); err != nil {
-		http.Error(w, "Internal error", http.StatusInternalServerError)
+		data := map[string]interface{}{
+			"picture":        profile["picture"],
+			"name":           profile["name"],
+			"nickname":       profile["nickname"],
+			"email":          profile["email"],
+			"api_base_url":   apiBaseURL(),
+			"required_scope": reqScope,
+			"audience":       aud,
+			"provider_host":  providerHost,
+		}
+
+		if err := templates.ExecuteTemplate(w, "user.html", data); err != nil {
+			http.Error(w, "Internal error", http.StatusInternalServerError)
+		}
 	}
 }
 
@@ -456,7 +517,9 @@ func apiBaseURL() string {
 		return strings.TrimRight(val, "/")
 	}
 	apiPort := os.Getenv("API_PORT")
-
+	if apiPort == "" {
+		apiPort = "8080"
+	}
 	return "http://localhost:" + apiPort
 }
 
@@ -467,11 +530,8 @@ func apiRequiredScope() string {
 	return "read:messages"
 }
 
-func auth0Audience() string {
-	if val := os.Getenv("AUTH0_AUDIENCE"); val != "" {
-		return val
-	}
-	return "https://myapp-api"
+func oidcAudience() string {
+	return envOrFallback("OIDC_AUDIENCE", "AUTH0_AUDIENCE")
 }
 
 func writeProxyJSON(w http.ResponseWriter, status int, payload any) {
@@ -512,7 +572,8 @@ func SessionTokensHandler(auth *Authenticator, traffic *TrafficRecorder) http.Ha
 		}
 
 		reqScope := apiRequiredScope()
-		aud := auth0Audience()
+		aud := oidcAudience()
+		jwksURI := ""
 		if auth != nil {
 			if auth.RequiredScope != "" {
 				reqScope = auth.RequiredScope
@@ -520,9 +581,10 @@ func SessionTokensHandler(auth *Authenticator, traffic *TrafficRecorder) http.Ha
 			if auth.Audience != "" {
 				aud = auth.Audience
 			}
+			jwksURI = auth.JWKSURI()
 		}
 
-		_, jwksEntryID := FindCapturedJWKS(traffic)
+		_, jwksEntryID := FindCapturedJWKS(traffic, jwksURI)
 
 		writeProxyJSON(w, http.StatusOK, map[string]any{
 			"session":        sd,
@@ -534,7 +596,7 @@ func SessionTokensHandler(auth *Authenticator, traffic *TrafficRecorder) http.Ha
 }
 
 // RefreshTokenHandler executes a grant_type=refresh_token backchannel exchange
-// against Auth0 and updates the session token bundle (tracking rotation).
+// against the discovered token_endpoint and updates the session token bundle.
 func RefreshTokenHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -567,7 +629,7 @@ func RefreshTokenHandler(auth *Authenticator) http.HandlerFunc {
 		if sd.RefreshToken == "" {
 			writeProxyJSON(w, http.StatusBadRequest, map[string]string{
 				"error":   "no_refresh_token",
-				"message": "No refresh token in session. Sign in with offline_access enabled (and make sure Allow Offline Access is enabled on your Auth0 API).",
+				"message": "No refresh token in session. Sign in with offline_access enabled (and verify offline access / refresh tokens are allowed by your OIDC provider).",
 			})
 			return
 		}
@@ -575,10 +637,7 @@ func RefreshTokenHandler(auth *Authenticator) http.HandlerFunc {
 		oldRT := sd.RefreshToken
 		reqScope := r.URL.Query().Get("scope")
 
-		tokenSet, err := auth.OAuth.RefreshToken(r.Context(), oauth.RefreshTokenRequest{
-			RefreshToken: oldRT,
-			Scope:        reqScope,
-		}, oauth.IDTokenValidationOptions{})
+		tokenSet, err := auth.RefreshTokens(r.Context(), oldRT, reqScope)
 		if err != nil {
 			writeProxyJSON(w, http.StatusBadGateway, map[string]any{
 				"error":   "refresh_failed",
@@ -672,26 +731,18 @@ func ReplayAuthCodeHandler(auth *Authenticator) http.HandlerFunc {
 			return
 		}
 
-		var err error
+		codeVerifier := ""
 		if sd.FlowOptions.PKCE && sd.CodeVerifier != "" {
-			_, err = auth.OAuth.LoginWithAuthCodeWithPKCE(r.Context(), oauth.LoginWithAuthCodeWithPKCERequest{
-				Code:         sd.LastAuthCode,
-				CodeVerifier: sd.CodeVerifier,
-				RedirectURI:  auth.CallbackURL,
-			}, oauth.IDTokenValidationOptions{})
-		} else {
-			_, err = auth.OAuth.LoginWithAuthCode(r.Context(), oauth.LoginWithAuthCodeRequest{
-				Code:        sd.LastAuthCode,
-				RedirectURI: auth.CallbackURL,
-			}, oauth.IDTokenValidationOptions{})
+			codeVerifier = sd.CodeVerifier
 		}
+		_, err := auth.ExchangeCode(r.Context(), sd.LastAuthCode, codeVerifier)
 
 		if err != nil {
 			writeProxyJSON(w, http.StatusOK, map[string]any{
 				"rejected":    true,
 				"status_code": http.StatusForbidden,
 				"status_text": "Rejected (Replay Blocked)",
-				"message":     "Auth0 rejected the replayed authorization code as expected: " + err.Error(),
+				"message":     "The OIDC provider rejected the replayed authorization code as expected: " + err.Error(),
 			})
 			return
 		}
@@ -706,7 +757,7 @@ func ReplayAuthCodeHandler(auth *Authenticator) http.HandlerFunc {
 }
 
 // VerifyJWTHandler cryptographically verifies a JWT signature against the JWKS
-// captured in the TrafficRecorder (or fetches /.well-known/jwks.json on demand).
+// captured in the TrafficRecorder (or fetches the discovered jwks_uri on demand).
 func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -744,18 +795,22 @@ func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.Handle
 			}
 		}
 
-		jwks, entryID := FindCapturedJWKS(traffic)
+		jwksURI := ""
+		if auth != nil {
+			jwksURI = auth.JWKSURI()
+		}
+		jwks, entryID := FindCapturedJWKS(traffic, jwksURI)
 		if jwks == nil && auth != nil {
 			fetched, err := auth.FetchJWKS(r.Context())
 			if err != nil {
 				writeProxyJSON(w, http.StatusBadGateway, JWTVerificationResult{
 					Valid:  false,
-					Reason: fmt.Sprintf("Failed to fetch /.well-known/jwks.json: %v", err),
+					Reason: fmt.Sprintf("Failed to fetch JWKS: %v", err),
 				})
 				return
 			}
 			jwks = fetched
-			if _, freshID := FindCapturedJWKS(traffic); freshID > 0 {
+			if _, freshID := FindCapturedJWKS(traffic, auth.JWKSURI()); freshID > 0 {
 				entryID = freshID
 			}
 		}
@@ -765,29 +820,32 @@ func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.Handle
 	}
 }
 
-// LogoutHandler clears the session and redirects to Auth0's logout endpoint.
+// LogoutHandler clears the session and redirects to the provider's discovered
+// end_session_endpoint (OIDC RP-Initiated Logout) or back to /.
 func LogoutHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, _ := store.Get(r, "hamza-session")
+		idTokenHint := ""
 		if sid, _ := session.Values["sid"].(string); sid != "" {
+			if sd, ok := sessionVault.GetSession(sid); ok && sd != nil {
+				idTokenHint = sd.IDToken
+			}
 			sessionVault.DeleteSession(sid)
 		}
 		session.Options.MaxAge = -1
-		session.Save(r, w)
+		_ = session.Save(r, w)
 
-		logoutURL, _ := url.Parse("https://" + auth.Domain + "/v2/logout")
 		scheme := "http"
 		if r.TLS != nil {
 			scheme = "https"
 		}
+		returnTo := (&url.URL{Scheme: scheme, Host: r.Host}).String()
+		target := returnTo
+		if auth != nil {
+			target = auth.LogoutURL(returnTo, idTokenHint)
+		}
 
-		returnTo, _ := url.Parse(scheme + "://" + r.Host)
-		params := url.Values{}
-		params.Add("returnTo", returnTo.String())
-		params.Add("client_id", auth.ClientID)
-		logoutURL.RawQuery = params.Encode()
-
-		http.Redirect(w, r, logoutURL.String(), http.StatusTemporaryRedirect)
+		http.Redirect(w, r, target, http.StatusTemporaryRedirect)
 	}
 }
 

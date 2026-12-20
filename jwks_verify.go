@@ -61,11 +61,17 @@ type JWTVerificationResult struct {
 	Reason        string          `json:"reason"`
 }
 
-// FindCapturedJWKS finds the most recent successful /.well-known/jwks.json response
-// recorded in the TrafficRecorder and returns the parsed JWKS and its entry ID.
-func FindCapturedJWKS(traffic *TrafficRecorder) (*JWKS, int64) {
+// FindCapturedJWKS finds the most recent successful JWKS response recorded in
+// the TrafficRecorder (matching an optional discovered jwksURI or standard JWKS
+// endpoint paths such as /jwks.json, /certs, or /keys) and returns the parsed
+// JWKS along with its TrafficRecorder entry ID.
+func FindCapturedJWKS(traffic *TrafficRecorder, jwksURI ...string) (*JWKS, int64) {
 	if traffic == nil {
 		return nil, 0
+	}
+	targetURI := ""
+	if len(jwksURI) > 0 {
+		targetURI = strings.TrimSpace(jwksURI[0])
 	}
 	entries := traffic.List()
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -73,7 +79,7 @@ func FindCapturedJWKS(traffic *TrafficRecorder) (*JWKS, int64) {
 		if !e.Completed || e.StatusCode != http.StatusOK || e.ResponseBody == "" {
 			continue
 		}
-		if !strings.HasSuffix(e.Path, "/jwks.json") && !strings.Contains(e.URL, "jwks.json") {
+		if !looksLikeJWKSEndpoint(e.URL, e.Path, targetURI) {
 			continue
 		}
 		var doc JWKS
@@ -82,6 +88,18 @@ func FindCapturedJWKS(traffic *TrafficRecorder) (*JWKS, int64) {
 		}
 	}
 	return nil, 0
+}
+
+func looksLikeJWKSEndpoint(entryURL, path, targetURI string) bool {
+	if targetURI != "" && entryURL == targetURI {
+		return true
+	}
+	lowerPath := strings.ToLower(path)
+	return strings.HasSuffix(lowerPath, "/jwks.json") ||
+		strings.HasSuffix(lowerPath, "/jwks") ||
+		strings.HasSuffix(lowerPath, "/certs") ||
+		strings.HasSuffix(lowerPath, "/keys") ||
+		strings.Contains(strings.ToLower(entryURL), "jwks")
 }
 
 // VerifyJWTSignature cryptographically checks a compact JWS against the given JWKS.

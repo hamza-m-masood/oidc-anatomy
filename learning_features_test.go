@@ -19,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/auth0/go-auth0/v2/authentication"
 	"github.com/gorilla/sessions"
 )
 
@@ -100,11 +99,16 @@ func TestPKCEGenerationAndAuthorizationURL(t *testing.T) {
 	}
 
 	auth := &Authenticator{
-		Domain:        "example.auth0.com",
+		IssuerURL:     "https://idp.example.com/realms/demo",
 		ClientID:      "cid-123",
 		CallbackURL:   "http://localhost:3000/callback",
 		Audience:      "https://api.example.com",
+		AudienceParam: "audience",
 		RequiredScope: "read:messages",
+		Discovery: &OIDCDiscovery{
+			Issuer:                "https://idp.example.com/realms/demo",
+			AuthorizationEndpoint: "https://idp.example.com/realms/demo/protocol/openid-connect/auth",
+		},
 	}
 
 	t.Run("PKCE + offline_access + audience", func(t *testing.T) {
@@ -116,6 +120,9 @@ func TestPKCEGenerationAndAuthorizationURL(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse url: %v", err)
 		}
+		if u.Path != "/realms/demo/protocol/openid-connect/auth" {
+			t.Errorf("expected discovered authorization_endpoint path, got %q", u.Path)
+		}
 		q := u.Query()
 		if q.Get("code_challenge") != challenge || q.Get("code_challenge_method") != "S256" {
 			t.Errorf("missing PKCE params: %v", q)
@@ -126,6 +133,36 @@ func TestPKCEGenerationAndAuthorizationURL(t *testing.T) {
 		scope := q.Get("scope")
 		if !strings.Contains(scope, "offline_access") || !strings.Contains(scope, "read:messages") {
 			t.Errorf("expected offline_access and read:messages in scope %q", scope)
+		}
+	})
+
+	t.Run("RFC 8707 resource param and audience_param=none", func(t *testing.T) {
+		authRes := &Authenticator{
+			IssuerURL:     auth.IssuerURL,
+			ClientID:      auth.ClientID,
+			CallbackURL:   auth.CallbackURL,
+			Audience:      auth.Audience,
+			AudienceParam: "resource",
+			RequiredScope: auth.RequiredScope,
+			Discovery:     auth.Discovery,
+		}
+		uRes, _ := url.Parse(authRes.AuthorizationURLWithOptions("s-res", LoginFlowOptions{}, ""))
+		if uRes.Query().Get("resource") != "https://api.example.com" || uRes.Query().Get("audience") != "" {
+			t.Errorf("expected resource param instead of audience: %v", uRes.Query())
+		}
+
+		authNone := &Authenticator{
+			IssuerURL:     auth.IssuerURL,
+			ClientID:      auth.ClientID,
+			CallbackURL:   auth.CallbackURL,
+			Audience:      auth.Audience,
+			AudienceParam: "none",
+			RequiredScope: auth.RequiredScope,
+			Discovery:     auth.Discovery,
+		}
+		uNone, _ := url.Parse(authNone.AuthorizationURLWithOptions("s-none", LoginFlowOptions{}, ""))
+		if uNone.Query().Get("audience") != "" || uNone.Query().Get("resource") != "" {
+			t.Errorf("expected no audience/resource param when AudienceParam=none: %v", uNone.Query())
 		}
 	})
 
@@ -253,11 +290,15 @@ func TestLoginAndCallbackStateMismatch(t *testing.T) {
 	}
 
 	auth := &Authenticator{
-		Domain:        "example.auth0.com",
+		IssuerURL:     "https://idp.example.com/realms/demo",
 		ClientID:      "cid",
 		CallbackURL:   "http://localhost:3000/callback",
 		Audience:      "https://api.example.com",
 		RequiredScope: "read:messages",
+		Discovery: &OIDCDiscovery{
+			Issuer:                "https://idp.example.com/realms/demo",
+			AuthorizationEndpoint: "https://idp.example.com/realms/demo/protocol/openid-connect/auth",
+		},
 	}
 
 	// Step 1: /login?pkce=1&break_state=1 sends tampered state to /authorize.
@@ -322,16 +363,25 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 	usedCodes := map[string]bool{}
 	refreshCounter := 0
 
-	var auth0Srv *httptest.Server
-	auth0Srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var oidcSrv *httptest.Server
+	oidcSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		issuer := oidcSrv.URL + "/realms/demo"
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/.well-known/jwks.json":
+		case "/realms/demo/.well-known/openid-configuration":
+			_ = json.NewEncoder(w).Encode(OIDCDiscovery{
+				Issuer:                issuer,
+				AuthorizationEndpoint: issuer + "/protocol/openid-connect/auth",
+				TokenEndpoint:         issuer + "/protocol/openid-connect/token",
+				UserInfoEndpoint:      issuer + "/protocol/openid-connect/userinfo",
+				JWKSURI:               issuer + "/protocol/openid-connect/certs",
+				EndSessionEndpoint:    issuer + "/protocol/openid-connect/logout",
+			})
+		case "/realms/demo/protocol/openid-connect/certs":
 			_ = json.NewEncoder(w).Encode(JWKS{Keys: []JWK{rsaPublicToJWK(&rsaKey.PublicKey, keyID)}})
-		case "/oauth/token":
+		case "/realms/demo/protocol/openid-connect/token":
 			_ = r.ParseForm()
 			grant := r.Form.Get("grant_type")
-			issuer := auth0Srv.URL + "/"
 			now := time.Now().Unix()
 
 			switch grant {
@@ -352,18 +402,18 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 				usedCodes[code] = true
 
 				idTok := signTestRS256JWT(t, rsaKey, keyID, map[string]any{
-					"iss":      issuer,
-					"sub":      "auth0|learner-1",
-					"aud":      clientID,
-					"iat":      now,
-					"exp":      now + 3600,
-					"name":     "Ada Lovelace",
-					"nickname": "ada",
-					"email":    "ada@example.com",
+					"iss":                issuer,
+					"sub":                "oidc|learner-1",
+					"aud":                clientID,
+					"iat":                now,
+					"exp":                now + 3600,
+					"name":               "Ada Lovelace",
+					"preferred_username": "ada",
+					"email":              "ada@example.com",
 				})
 				accessTok := signTestRS256JWT(t, rsaKey, keyID, map[string]any{
 					"iss":   issuer,
-					"sub":   "auth0|learner-1",
+					"sub":   "oidc|learner-1",
 					"aud":   audience,
 					"scope": "openid profile email offline_access read:messages",
 					"iat":   now,
@@ -387,7 +437,7 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 				refreshCounter++
 				accessTok := signTestRS256JWT(t, rsaKey, keyID, map[string]any{
 					"iss":   issuer,
-					"sub":   "auth0|learner-1",
+					"sub":   "oidc|learner-1",
 					"aud":   audience,
 					"scope": "openid profile email offline_access read:messages",
 					"iat":   now,
@@ -404,42 +454,45 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 			default:
 				w.WriteHeader(http.StatusBadRequest)
 			}
-		case "/userinfo":
+		case "/realms/demo/protocol/openid-connect/userinfo":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"sub":      "auth0|learner-1",
-				"name":     "Ada Lovelace",
-				"nickname": "ada",
-				"email":    "ada@example.com",
+				"sub":                "oidc|learner-1",
+				"name":               "Ada Lovelace",
+				"preferred_username": "ada",
+				"email":              "ada@example.com",
 			})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	defer auth0Srv.Close()
+	defer oidcSrv.Close()
 
 	recorder := NewTrafficRecorder(50)
 	recordedClient := &http.Client{
-		Transport: recorder.WrapBackchannel(auth0Srv.Client().Transport, "Client → Auth0"),
-	}
-	domain := strings.TrimPrefix(auth0Srv.URL, "https://")
-	auth0Client, err := authentication.New(
-		t.Context(),
-		domain,
-		authentication.WithClientID(clientID),
-		authentication.WithClientSecret("test-client-secret"),
-		authentication.WithClient(recordedClient),
-	)
-	if err != nil {
-		t.Fatalf("create authentication client: %v", err)
+		Transport: recorder.WrapBackchannel(oidcSrv.Client().Transport, "Client → OIDC Provider"),
 	}
 	auth := &Authenticator{
-		Authentication: auth0Client,
-		HTTPClient:     recordedClient,
-		Domain:         domain,
-		ClientID:       clientID,
-		CallbackURL:    "http://localhost:3000/callback",
-		Audience:       audience,
-		RequiredScope:  "read:messages",
+		IssuerURL:     oidcSrv.URL + "/realms/demo",
+		ClientID:      clientID,
+		ClientSecret:  "test-client-secret",
+		CallbackURL:   "http://localhost:3000/callback",
+		Audience:      audience,
+		AudienceParam: "audience",
+		RequiredScope: "read:messages",
+		HTTPClient:    recordedClient,
+	}
+	if _, err := auth.Discover(t.Context()); err != nil {
+		t.Fatalf("OIDC discovery failed: %v", err)
+	}
+
+	var sawDiscovery bool
+	for _, e := range recorder.List() {
+		if e.Summary == "OIDC Discovery" {
+			sawDiscovery = true
+		}
+	}
+	if !sawDiscovery {
+		t.Errorf("expected TrafficRecorder to capture OIDC Discovery call")
 	}
 
 	mux := newServerMux(auth, recorder)
@@ -599,7 +652,7 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 		t.Fatalf("expected on-demand JWKS fetch + verification to succeed, got %+v", verifyRes2)
 	}
 
-	// 8. Logout removes SessionVault entry
+	// 8. Logout removes SessionVault entry and redirects to discovered end_session_endpoint
 	logoutReq := httptest.NewRequest(http.MethodGet, "/logout", nil)
 	for _, c := range sessionCookies {
 		logoutReq.AddCookie(c)
@@ -609,11 +662,50 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 	if logoutRec.Code != http.StatusTemporaryRedirect {
 		t.Fatalf("expected 307 from /logout, got %d", logoutRec.Code)
 	}
+	logoutLoc, err := url.Parse(logoutRec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse logout Location: %v", err)
+	}
+	if logoutLoc.Path != "/realms/demo/protocol/openid-connect/logout" {
+		t.Errorf("expected discovered end_session_endpoint path, got %q", logoutLoc.Path)
+	}
+	if logoutLoc.Query().Get("id_token_hint") == "" || logoutLoc.Query().Get("post_logout_redirect_uri") == "" {
+		t.Errorf("expected standard RP-Initiated Logout params, got %v", logoutLoc.Query())
+	}
 	tokAfterLogout := httptest.NewRecorder()
 	mux.ServeHTTP(tokAfterLogout, tokReq)
 	if tokAfterLogout.Code != http.StatusNotFound {
 		t.Errorf("expected 404 from /session/tokens after logout purged vault, got %d (body: %s)", tokAfterLogout.Code, tokAfterLogout.Body.String())
 	}
+}
+
+func TestOIDCEnvResolutionAndUserInfoFallback(t *testing.T) {
+	t.Run("legacy AUTH0_* fallback", func(t *testing.T) {
+		t.Setenv("OIDC_ISSUER_URL", "")
+		t.Setenv("AUTH0_DOMAIN", "legacy.auth0.com")
+		if got := resolveOIDCIssuerURL(); got != "https://legacy.auth0.com/" {
+			t.Errorf("expected https://legacy.auth0.com/, got %q", got)
+		}
+	})
+
+	t.Run("OIDC_ISSUER_URL takes precedence over AUTH0_DOMAIN", func(t *testing.T) {
+		t.Setenv("OIDC_ISSUER_URL", "http://localhost:8081/realms/demo")
+		t.Setenv("AUTH0_DOMAIN", "legacy.auth0.com")
+		if got := resolveOIDCIssuerURL(); got != "http://localhost:8081/realms/demo" {
+			t.Errorf("expected OIDC_ISSUER_URL to win, got %q", got)
+		}
+	})
+
+	t.Run("buildUserProfile falls back to verified ID token claims", func(t *testing.T) {
+		profile := buildUserProfile(nil, map[string]any{
+			"sub":                "user-42",
+			"preferred_username": "grace",
+			"email":              "grace@example.com",
+		})
+		if profile["name"] != "grace" || profile["nickname"] != "grace" || profile["email"] != "grace@example.com" {
+			t.Errorf("unexpected fallback profile: %+v", profile)
+		}
+	})
 }
 
 func TestRenderAllLearningTemplates(t *testing.T) {

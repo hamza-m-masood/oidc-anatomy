@@ -144,10 +144,10 @@
       <div class="topbar-inner">
         <div class="app-wordmark">
           <strong>oidc-anatomy</strong>
-          <span>Go &middot; OIDC / OAuth 2.0</span>
+          <span>{{if .provider_host}}{{.provider_host}}{{else}}Go &middot; OIDC / OAuth 2.0{{end}}</span>
         </div>
         <div class="topbar-actions">
-          <a href="/login?pkce=1" id="signin-btn" class="btn">Sign in with Auth0</a>
+          <a href="/login?pkce=1" id="signin-btn" class="btn">Sign in with OIDC</a>
         </div>
       </div>
     </header>

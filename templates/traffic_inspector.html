@@ -1144,7 +1144,7 @@
       "set-cookie",
       "location",
       "content-type",
-      "auth0-client",
+      "www-authenticate",
     ]);
 
     let allEntries = [];
@@ -1456,7 +1456,7 @@
         : "";
       const rawJwkHTML =
         result.matched_key && result.matched_key.raw_jwk
-          ? '<details class="ti-details" style="margin-top:0.25rem;"><summary><span>Matched JWK from /.well-known/jwks.json</span></summary><div class="ti-details-body"><pre class="ti-pre">' +
+          ? '<details class="ti-details" style="margin-top:0.25rem;"><summary><span>Matched JWK from provider JWKS</span></summary><div class="ti-details-body"><pre class="ti-pre">' +
             highlightJSONValue(result.matched_key.raw_jwk, 0) +
             "</pre></div></details>"
           : "";
