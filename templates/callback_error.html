@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{.Title}} &mdash; sample-oauth-client</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        background: #f6f5f2;
+        color: #1c1b18;
+        min-height: 100vh;
+        -webkit-font-smoothing: antialiased;
+      }
+      .topbar {
+        background: #ffffff;
+        border-bottom: 1px solid #e2e0d8;
+      }
+      .topbar-inner {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 0 1.5rem;
+        height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      .app-wordmark {
+        display: flex;
+        align-items: baseline;
+        gap: 0.55rem;
+      }
+      .app-wordmark strong {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: #1c1b18;
+        letter-spacing: -0.02em;
+      }
+      .app-wordmark span {
+        font-size: 0.78rem;
+        color: #838076;
+      }
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.4rem 0.85rem;
+        background: #ffffff;
+        color: #1c1b18;
+        text-decoration: none;
+        border: 1px solid #cbc8be;
+        border-radius: 5px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        transition: background 0.12s ease, border-color 0.12s ease;
+      }
+      .btn-secondary:hover {
+        background: #f2f1ed;
+        border-color: #a8a497;
+      }
+      .err-card {
+        width: 100%;
+        background: #ffffff;
+        border: 1px solid #fecaca;
+        border-left: 3px solid #b91c1c;
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .err-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.75rem 1.15rem;
+        background: #fef2f2;
+        border-bottom: 1px solid #fecaca;
+      }
+      .err-head-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .err-badge {
+        display: inline-block;
+        padding: 0.12rem 0.48rem;
+        border-radius: 4px;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: #ffffff;
+        border: 1px solid #fca5a5;
+        color: #b91c1c;
+      }
+      .err-title {
+        font-size: 0.92rem;
+        font-weight: 650;
+        color: #7f1d1d;
+      }
+      .err-body {
+        padding: 0.9rem 1.15rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      .err-msg {
+        font-size: 0.84rem;
+        color: #1c1b18;
+        line-height: 1.5;
+      }
+      .err-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.75rem;
+        border: 1px solid #e2e0d8;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .err-table tr {
+        border-bottom: 1px solid #eceae3;
+      }
+      .err-table tr:last-child {
+        border-bottom: none;
+      }
+      .err-table td {
+        padding: 0.42rem 0.7rem;
+        word-break: break-all;
+      }
+      .err-table td:first-child {
+        width: 240px;
+        background: #faf9f6;
+        color: #57554d;
+        font-weight: 600;
+      }
+      .err-hint {
+        font-size: 0.78rem;
+        color: #57554d;
+      }
+    </style>
+    {{template "traffic_inspector_styles"}}
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="app-wordmark">
+          <strong>sample-oauth-client</strong>
+          <span>/callback error</span>
+        </div>
+        <a href="{{if .ReturnPath}}{{.ReturnPath}}{{else}}/{{end}}" class="btn-secondary">&larr; Back to client</a>
+      </div>
+    </header>
+
+    <main class="page-shell">
+      <section class="err-card">
+        <div class="err-head">
+          <div class="err-head-left">
+            <span class="err-badge">HTTP {{.StatusCode}}</span>
+            {{if .ErrorCode}}<span class="err-badge">{{.ErrorCode}}</span>{{end}}
+            <h1 class="err-title">{{.Title}}</h1>
+          </div>
+          <a href="{{if .ReturnPath}}{{.ReturnPath}}{{else}}/{{end}}" class="btn-secondary">Try again</a>
+        </div>
+        <div class="err-body">
+          <p class="err-msg">{{.Message}}</p>
+          {{if or .ExpectedState .ReceivedState}}
+          <table class="err-table">
+            <tbody>
+              <tr>
+                <td>Expected state (session)</td>
+                <td>{{if .ExpectedState}}{{.ExpectedState}}{{else}}(empty){{end}}</td>
+              </tr>
+              <tr>
+                <td>Received state (/callback)</td>
+                <td>{{if .ReceivedState}}{{.ReceivedState}}{{else}}(empty){{end}}</td>
+              </tr>
+            </tbody>
+          </table>
+          {{end}}
+          {{if .Hint}}<p class="err-hint">{{.Hint}}</p>{{end}}
+        </div>
+      </section>
+
+      {{template "traffic_inspector_panel"}}
+    </main>
+
+    {{template "traffic_inspector_script"}}
+  </body>
+</html>

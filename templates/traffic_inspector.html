@@ -1,0 +1,2149 @@
+{{define "traffic_inspector_styles"}}
+<style>
+  .page-shell {
+    width: 100%;
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 1.25rem 1.5rem 2.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .ti-card {
+    --ti-back: #1d4ed8;
+    --ti-back-stripe: #2563eb;
+    --ti-back-soft: #eef4ff;
+    --ti-back-border: #c3d6fd;
+    --ti-front: #b45309;
+    --ti-front-stripe: #d97706;
+    --ti-front-soft: #fef6e7;
+    --ti-front-border: #f3d299;
+    --ti-surface: #ffffff;
+    --ti-subtle: #faf9f6;
+    --ti-hover: #f3f2ee;
+    --ti-line: #e2e0d8;
+    --ti-line-soft: #eceae3;
+    --ti-line-strong: #cbc8be;
+    --ti-ink: #1c1b18;
+    --ti-ink-2: #57554d;
+    --ti-ink-3: #838076;
+    --ti-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+    width: 100%;
+    background: var(--ti-surface);
+    border: 1px solid var(--ti-line);
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(28, 27, 24, 0.04);
+    overflow: hidden;
+    text-align: left;
+    color: var(--ti-ink);
+  }
+
+  .ti-card * {
+    box-sizing: border-box;
+  }
+
+  .ti-card ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .ti-card ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .ti-card ::-webkit-scrollbar-thumb {
+    background: #d6d3c9;
+    border-radius: 4px;
+  }
+  .ti-card ::-webkit-scrollbar-thumb:hover {
+    background: #b7b3a6;
+  }
+
+  /* Top Toolbar */
+  .ti-chrome {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1.15rem;
+    background: var(--ti-subtle);
+    border-bottom: 1px solid var(--ti-line);
+  }
+
+  .ti-brand-text h2 {
+    font-size: 0.92rem;
+    font-weight: 650;
+    color: var(--ti-ink);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .ti-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.12rem 0.48rem;
+    border-radius: 4px;
+    font-family: var(--ti-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    background: #efeee9;
+    border: 1px solid var(--ti-line);
+    color: var(--ti-ink-2);
+  }
+
+  .ti-live-pill.connected {
+    color: #15803d;
+    border-color: #bbf7d0;
+    background: #ecfdf3;
+  }
+
+  .ti-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .ti-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* Segmented Channel Filter */
+  .ti-segmented {
+    display: inline-flex;
+    align-items: center;
+    background: #efeee9;
+    border: 1px solid var(--ti-line);
+    border-radius: 5px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .ti-filter-btn {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    padding: 0.3rem 0.62rem;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ti-ink-2);
+    font-size: 0.76rem;
+    font-weight: 600;
+    font-family: inherit;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+
+  .ti-filter-btn:hover {
+    color: var(--ti-ink);
+  }
+
+  .ti-filter-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .ti-filter-dot.backchannel { background: var(--ti-back-stripe); }
+  .ti-filter-dot.frontchannel { background: var(--ti-front-stripe); }
+
+  .ti-filter-btn.active[data-filter="all"] {
+    background: #ffffff;
+    border-color: var(--ti-line-strong);
+    color: var(--ti-ink);
+  }
+
+  .ti-filter-btn.active[data-filter="backchannel"] {
+    background: #ffffff;
+    border-color: var(--ti-back-border);
+    color: var(--ti-back);
+  }
+
+  .ti-filter-btn.active[data-filter="frontchannel"] {
+    background: #ffffff;
+    border-color: var(--ti-front-border);
+    color: var(--ti-front);
+  }
+
+  .ti-filter-count {
+    font-family: var(--ti-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.69rem;
+    color: var(--ti-ink-3);
+  }
+
+  .ti-filter-btn.active .ti-filter-count {
+    color: inherit;
+    opacity: 0.8;
+  }
+
+  .ti-icon-btn {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.34rem 0.68rem;
+    border-radius: 5px;
+    border: 1px solid var(--ti-line-strong);
+    background: #ffffff;
+    color: var(--ti-ink);
+    font-size: 0.76rem;
+    font-weight: 600;
+    font-family: inherit;
+    transition: background 0.12s ease, border-color 0.12s ease;
+  }
+
+  .ti-icon-btn:hover {
+    background: var(--ti-hover);
+    border-color: #a8a497;
+  }
+
+  .ti-icon-btn.danger:hover {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+
+  /* Channel Badges */
+  .ti-channel-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.14rem 0.44rem;
+    border-radius: 4px;
+    font-family: var(--ti-mono);
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ti-channel-badge.backchannel {
+    background: var(--ti-back-soft);
+    color: var(--ti-back);
+    border: 1px solid var(--ti-back-border);
+  }
+
+  .ti-channel-badge.frontchannel {
+    background: var(--ti-front-soft);
+    color: var(--ti-front);
+    border: 1px solid var(--ti-front-border);
+  }
+
+  /* Main Split Workbench */
+  .ti-workbench {
+    display: grid;
+    grid-template-columns: 375px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: clamp(540px, 68vh, 760px);
+    overflow: hidden;
+  }
+
+  /* Left Timeline Sidebar */
+  .ti-sidebar {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--ti-line);
+    background: var(--ti-subtle);
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .ti-search-wrap {
+    padding: 0.55rem 0.7rem;
+    border-bottom: 1px solid var(--ti-line);
+    background: #ffffff;
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .ti-search-icon {
+    position: absolute;
+    left: 1.2rem;
+    color: var(--ti-ink-3);
+    pointer-events: none;
+  }
+
+  .ti-search-input {
+    width: 100%;
+    padding: 0.4rem 0.65rem 0.4rem 1.85rem;
+    border-radius: 5px;
+    border: 1px solid var(--ti-line);
+    background: var(--ti-subtle);
+    color: var(--ti-ink);
+    font-size: 0.77rem;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+
+  .ti-search-input::placeholder {
+    color: var(--ti-ink-3);
+  }
+
+  .ti-search-input:focus {
+    border-color: var(--ti-ink);
+    background: #ffffff;
+  }
+
+  .ti-list {
+    flex: 1 1 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .ti-empty {
+    padding: 3rem 1.25rem;
+    text-align: center;
+    color: var(--ti-ink-3);
+    font-size: 0.82rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .ti-empty-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    background: #efeee9;
+    border: 1px solid var(--ti-line);
+    display: grid;
+    place-items: center;
+    color: var(--ti-ink-3);
+  }
+
+  .ti-item {
+    cursor: pointer;
+    flex-shrink: 0;
+    width: 100%;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+    padding: 0.62rem 0.8rem 0.62rem 0.75rem;
+    border: none;
+    border-bottom: 1px solid var(--ti-line-soft);
+    border-left: 3px solid transparent;
+    background: #ffffff;
+    color: var(--ti-ink);
+    font-family: inherit;
+    transition: background 0.1s ease;
+  }
+
+  .ti-item.backchannel {
+    border-left-color: var(--ti-back-stripe);
+  }
+
+  .ti-item.frontchannel {
+    border-left-color: var(--ti-front-stripe);
+  }
+
+  .ti-item:hover {
+    background: var(--ti-subtle);
+  }
+
+  .ti-item.selected.backchannel {
+    background: var(--ti-back-soft);
+  }
+
+  .ti-item.selected.frontchannel {
+    background: var(--ti-front-soft);
+  }
+
+  .ti-item:focus-visible {
+    outline: 2px solid var(--ti-ink);
+    outline-offset: -2px;
+  }
+
+  .ti-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .ti-item-top-left {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  .ti-item-top-right {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+  }
+
+  .ti-item-mid {
+    display: flex;
+    align-items: baseline;
+    gap: 0.42rem;
+    min-width: 0;
+  }
+
+  .ti-method {
+    font-family: var(--ti-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #0369a1;
+    flex-shrink: 0;
+  }
+
+  .ti-method.POST {
+    color: #6d28d9;
+  }
+
+  .ti-method.DELETE {
+    color: #b91c1c;
+  }
+
+  .ti-item-path {
+    font-family: var(--ti-mono);
+    font-size: 0.77rem;
+    font-weight: 600;
+    color: var(--ti-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ti-item-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.71rem;
+    color: var(--ti-ink-3);
+  }
+
+  .ti-item-summary {
+    color: var(--ti-ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ti-item-seq {
+    font-family: var(--ti-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ti-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.4rem;
+    border-radius: 4px;
+    font-family: var(--ti-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    font-weight: 700;
+    background: #efeee9;
+    border: 1px solid var(--ti-line);
+    color: var(--ti-ink-2);
+  }
+
+  .ti-status.s2xx {
+    background: #ecfdf3;
+    border-color: #bbf7d0;
+    color: #15803d;
+  }
+
+  .ti-status.s3xx {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+  }
+
+  .ti-status.s4xx {
+    background: #fefce8;
+    border-color: #f3d98b;
+    color: #a16207;
+  }
+
+  .ti-status.s5xx,
+  .ti-status.serr {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+  }
+
+  .ti-ms {
+    font-family: var(--ti-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    color: var(--ti-ink-3);
+  }
+
+  /* Right Detail Inspector */
+  .ti-detail {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #ffffff;
+  }
+
+  .ti-hero {
+    padding: 0.95rem 1.25rem 0;
+    border-bottom: 1px solid var(--ti-line);
+    background: var(--ti-subtle);
+    flex-shrink: 0;
+  }
+
+  .ti-hero.backchannel {
+    border-top: 3px solid var(--ti-back-stripe);
+  }
+
+  .ti-hero.frontchannel {
+    border-top: 3px solid var(--ti-front-stripe);
+  }
+
+  .ti-hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem;
+    margin-bottom: 0.55rem;
+  }
+
+  .ti-hero-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .ti-flow-diagram {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.14rem 0.48rem;
+    border-radius: 4px;
+    font-family: var(--ti-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    background: #ffffff;
+    border: 1px solid var(--ti-line);
+    color: var(--ti-ink-2);
+  }
+
+  .ti-hero-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--ti-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.72rem;
+    color: var(--ti-ink-3);
+  }
+
+  .ti-hero-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .ti-hero-title {
+    font-size: 1rem;
+    font-weight: 650;
+    color: var(--ti-ink);
+  }
+
+  .ti-hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.38rem;
+  }
+
+  .ti-mini-btn {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.24rem 0.52rem;
+    border-radius: 4px;
+    border: 1px solid var(--ti-line-strong);
+    background: #ffffff;
+    color: var(--ti-ink-2);
+    font-size: 0.71rem;
+    font-weight: 600;
+    font-family: inherit;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+
+  .ti-mini-btn:hover {
+    border-color: var(--ti-ink);
+    color: var(--ti-ink);
+    background: var(--ti-hover);
+  }
+
+  .ti-hero-url {
+    font-family: var(--ti-mono);
+    font-size: 0.77rem;
+    color: var(--ti-ink);
+    padding: 0.44rem 0.65rem;
+    border-radius: 4px;
+    background: #ffffff;
+    border: 1px solid var(--ti-line);
+    word-break: break-all;
+    margin-bottom: 0.55rem;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  /* Inspector View Tabs */
+  .ti-view-tabs {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+  }
+
+  .ti-view-tab {
+    cursor: pointer;
+    position: relative;
+    padding: 0.45rem 0.05rem 0.6rem;
+    border: none;
+    background: transparent;
+    color: var(--ti-ink-2);
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-family: inherit;
+    transition: color 0.12s ease;
+  }
+
+  .ti-view-tab:hover {
+    color: var(--ti-ink);
+  }
+
+  .ti-view-tab.active {
+    color: var(--ti-ink);
+  }
+
+  .ti-view-tab.active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--ti-ink);
+  }
+
+  .ti-hero.backchannel .ti-view-tab.active::after {
+    background: var(--ti-back-stripe);
+  }
+
+  .ti-hero.frontchannel .ti-view-tab.active::after {
+    background: var(--ti-front-stripe);
+  }
+
+  /* Inspector Scrollable Content */
+  .ti-inspector-body {
+    flex: 1 1 0;
+    overflow-y: auto;
+    padding: 1rem 1.25rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-height: 0;
+  }
+
+  .ti-block {
+    flex-shrink: 0;
+    background: #ffffff;
+    border: 1px solid var(--ti-line);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+
+  .ti-block-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.58rem 0.85rem;
+    background: var(--ti-subtle);
+    border-bottom: 1px solid var(--ti-line);
+  }
+
+  .ti-block-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.81rem;
+    font-weight: 650;
+    color: var(--ti-ink);
+  }
+
+  .ti-dir-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    font-family: var(--ti-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    border: 1px solid var(--ti-line);
+    background: #ffffff;
+    color: var(--ti-ink);
+  }
+
+  .ti-dir-pill.outgoing {
+    border-color: var(--ti-back-border);
+    background: var(--ti-back-soft);
+    color: var(--ti-back);
+  }
+
+  .ti-dir-pill.incoming {
+    border-color: #bbf7d0;
+    background: #ecfdf3;
+    color: #15803d;
+  }
+
+  .ti-block-sub {
+    font-family: var(--ti-mono);
+    font-size: 0.71rem;
+    color: var(--ti-ink-3);
+  }
+
+  .ti-block-content {
+    padding: 0.8rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .ti-sublabel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ti-ink-3);
+    margin-bottom: 0.35rem;
+  }
+
+  /* Hairline Key-Value Table */
+  .ti-kv-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--ti-mono);
+    font-size: 0.74rem;
+    background: #ffffff;
+    border: 1px solid var(--ti-line);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .ti-kv-table tr {
+    border-bottom: 1px solid var(--ti-line-soft);
+  }
+
+  .ti-kv-table tr:last-child {
+    border-bottom: none;
+  }
+
+  .ti-kv-table tr:nth-child(even) {
+    background: var(--ti-subtle);
+  }
+
+  .ti-kv-table td {
+    padding: 0.36rem 0.65rem;
+    vertical-align: top;
+    word-break: break-all;
+    line-height: 1.45;
+  }
+
+  .ti-kv-key {
+    width: 28%;
+    min-width: 145px;
+    color: var(--ti-ink-2);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .ti-kv-table tr.highlight .ti-kv-key {
+    color: var(--ti-back);
+  }
+
+  .ti-kv-val {
+    color: var(--ti-ink);
+  }
+
+  /* Light-Mode Code & JSON Blocks */
+  .ti-pre {
+    margin: 0;
+    padding: 0.72rem 0.85rem;
+    background: var(--ti-subtle);
+    border: 1px solid var(--ti-line);
+    border-radius: 4px;
+    font-family: var(--ti-mono);
+    font-size: 0.75rem;
+    line-height: 1.55;
+    color: var(--ti-ink);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 360px;
+    overflow: auto;
+  }
+
+  .ti-json-key { color: #0550ae; }
+  .ti-json-str { color: #116329; }
+  .ti-json-num { color: #953800; }
+  .ti-json-bool { color: #6d28d9; }
+  .ti-json-null { color: #71717a; font-style: italic; }
+  .ti-json-punc { color: #838076; }
+
+  .ti-muted {
+    font-size: 0.76rem;
+    color: var(--ti-ink-3);
+    font-style: italic;
+  }
+
+  .ti-error-box {
+    padding: 0.65rem 0.85rem;
+    border-radius: 4px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    font-family: var(--ti-mono);
+    font-size: 0.76rem;
+    word-break: break-word;
+  }
+
+  .ti-redirect-box {
+    padding: 0.65rem 0.8rem;
+    border-radius: 4px;
+    background: var(--ti-front-soft);
+    border: 1px solid var(--ti-front-border);
+  }
+
+  .ti-redirect-url {
+    font-family: var(--ti-mono);
+    font-size: 0.75rem;
+    color: #92400e;
+    word-break: break-all;
+    margin-bottom: 0.5rem;
+  }
+
+  /* Collapsible JWT & Raw Form Details */
+  .ti-details {
+    margin-top: 0.5rem;
+    background: #ffffff;
+    border: 1px solid var(--ti-line);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .ti-details summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.48rem 0.75rem;
+    background: var(--ti-subtle);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ti-back);
+    user-select: none;
+  }
+
+  .ti-details summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .ti-details summary::after {
+    content: "Show";
+    font-size: 0.69rem;
+    color: var(--ti-ink-3);
+    font-weight: 500;
+  }
+
+  .ti-details[open] summary {
+    border-bottom: 1px solid var(--ti-line-soft);
+  }
+
+  .ti-details[open] summary::after {
+    content: "Hide";
+  }
+
+  .ti-details-body {
+    padding: 0.7rem 0.75rem;
+  }
+
+  .ti-jwt-grid {
+    display: grid;
+    grid-template-columns: minmax(190px, 0.42fr) minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+
+  .ti-jwt-note {
+    margin-top: 0.45rem;
+    font-family: var(--ti-mono);
+    font-size: 0.7rem;
+    color: var(--ti-ink-2);
+  }
+
+  .ti-jwt-verify-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid var(--ti-line-soft);
+  }
+
+  .ti-jwt-kid {
+    font-family: var(--ti-mono);
+    font-size: 0.71rem;
+    color: var(--ti-ink-2);
+  }
+
+  .ti-verify-result {
+    margin-bottom: 0.65rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 4px;
+    border: 1px solid var(--ti-line);
+    background: var(--ti-subtle);
+    font-size: 0.74rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .ti-verify-result.ok {
+    background: #ecfdf3;
+    border-color: #bbf7d0;
+    color: #14532d;
+  }
+
+  .ti-verify-result.err {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+  }
+
+  .ti-verify-result.warn {
+    background: #fefce8;
+    border-color: #f3d98b;
+    color: #854d0e;
+  }
+
+  .ti-verify-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+  }
+
+  .ti-verify-meta {
+    font-family: var(--ti-mono);
+    font-size: 0.7rem;
+    color: var(--ti-ink-2);
+    word-break: break-all;
+  }
+
+  /* Footer Status Bar */
+  .ti-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 1.15rem;
+    background: var(--ti-subtle);
+    border-top: 1px solid var(--ti-line);
+    font-size: 0.71rem;
+    color: var(--ti-ink-3);
+  }
+
+  .ti-kbd {
+    display: inline-block;
+    padding: 0.04rem 0.32rem;
+    border-radius: 3px;
+    background: #ffffff;
+    border: 1px solid var(--ti-line-strong);
+    font-family: var(--ti-mono);
+    font-size: 0.67rem;
+    color: var(--ti-ink-2);
+  }
+
+  @media (max-width: 960px) {
+    .page-shell {
+      padding: 1rem;
+    }
+    .ti-workbench {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto;
+      height: auto;
+      overflow: visible;
+    }
+    .ti-sidebar {
+      border-right: none;
+      border-bottom: 1px solid var(--ti-line);
+      height: auto;
+      max-height: 310px;
+    }
+    .ti-detail {
+      height: auto;
+      overflow: visible;
+    }
+    .ti-inspector-body {
+      flex: none;
+      overflow-y: visible;
+    }
+    .ti-jwt-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+{{end}}
+
+{{define "traffic_inspector_panel"}}
+<section class="ti-card" id="traffic-inspector" aria-label="HTTP Traffic Inspector">
+  <div class="ti-chrome">
+    <div class="ti-brand-text">
+      <h2>
+        HTTP Traffic Inspector
+        <span id="ti-live-status" class="ti-live-pill">
+          <span class="ti-live-dot"></span>
+          <span>Connecting</span>
+        </span>
+      </h2>
+    </div>
+
+    <div class="ti-controls">
+      <div class="ti-segmented" role="tablist" aria-label="Filter by OAuth channel">
+        <button type="button" class="ti-filter-btn active" data-filter="all">
+          All <span id="ti-count-all" class="ti-filter-count">0</span>
+        </button>
+        <button type="button" class="ti-filter-btn" data-filter="backchannel">
+          <span class="ti-filter-dot backchannel"></span>
+          Backchannel <span id="ti-count-back" class="ti-filter-count">0</span>
+        </button>
+        <button type="button" class="ti-filter-btn" data-filter="frontchannel">
+          <span class="ti-filter-dot frontchannel"></span>
+          Frontchannel <span id="ti-count-front" class="ti-filter-count">0</span>
+        </button>
+      </div>
+
+      <button type="button" id="ti-refresh-btn" class="ti-icon-btn" title="Refresh captured traffic">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+        Refresh
+      </button>
+      <button type="button" id="ti-clear-btn" class="ti-icon-btn danger" title="Clear traffic log">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          <path d="M10 11v6M14 11v6"></path>
+        </svg>
+        Clear
+      </button>
+    </div>
+  </div>
+
+  <div class="ti-workbench">
+    <aside class="ti-sidebar" aria-label="Captured HTTP timeline">
+      <div class="ti-search-wrap">
+        <svg class="ti-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="search"
+          id="ti-search-input"
+          class="ti-search-input"
+          placeholder="Filter path, host, summary, status..."
+          autocomplete="off"
+        />
+      </div>
+      <div id="ti-list" class="ti-list">
+        <div class="ti-empty">No HTTP exchanges captured yet.</div>
+      </div>
+    </aside>
+
+    <div id="ti-detail" class="ti-detail">
+      <div class="ti-empty">Select a captured exchange on the left to inspect its full request and response.</div>
+    </div>
+  </div>
+
+  <div class="ti-footer">
+    <span>Local dev inspector — displays full unredacted headers, cookies, client secrets, and tokens.</span>
+    <span>Tip: Click a row or use <span class="ti-kbd">↑</span> <span class="ti-kbd">↓</span> to step through the OAuth timeline</span>
+  </div>
+</section>
+{{end}}
+
+{{define "traffic_inspector_script"}}
+<script>
+  (function () {
+    const inspectorEl = document.getElementById("traffic-inspector");
+    const listEl = document.getElementById("ti-list");
+    const detailEl = document.getElementById("ti-detail");
+    const liveEl = document.getElementById("ti-live-status");
+    const countAllEl = document.getElementById("ti-count-all");
+    const countBackEl = document.getElementById("ti-count-back");
+    const countFrontEl = document.getElementById("ti-count-front");
+    const refreshBtn = document.getElementById("ti-refresh-btn");
+    const clearBtn = document.getElementById("ti-clear-btn");
+    const searchInput = document.getElementById("ti-search-input");
+    const filterBtns = document.querySelectorAll(".ti-filter-btn");
+
+    const ICON_SERVER =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"></rect><rect x="2" y="14" width="20" height="7" rx="2"></rect></svg>';
+    const ICON_BROWSER =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>';
+    const ICON_COPY =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+    const ICON_TERMINAL =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>';
+
+    const HIGHLIGHT_HEADERS = new Set([
+      "authorization",
+      "cookie",
+      "set-cookie",
+      "location",
+      "content-type",
+      "auth0-client",
+    ]);
+
+    let allEntries = [];
+    let activeFilter = "all";
+    let searchQuery = "";
+    let activeViewTab = "both";
+    let selectedId = null;
+    let followLatest = true;
+    let lastDetailKey = null;
+    let renderedJwtTokens = [];
+    let eventSource = null;
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function statusClass(entry) {
+      if (entry.error && !entry.status_code) return "ti-status serr";
+      if (!entry.completed) return "ti-status";
+      const code = entry.status_code || 0;
+      if (code >= 200 && code < 300) return "ti-status s2xx";
+      if (code >= 300 && code < 400) return "ti-status s3xx";
+      if (code >= 400 && code < 500) return "ti-status s4xx";
+      if (code >= 500) return "ti-status s5xx";
+      return "ti-status";
+    }
+
+    function statusLabel(entry) {
+      if (entry.error && !entry.status_code) return "ERR";
+      if (!entry.completed) return "...";
+      return String(entry.status_code || "—");
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "";
+      const pad = (n, len = 2) => String(n).padStart(len, "0");
+      return (
+        pad(d.getHours()) +
+        ":" +
+        pad(d.getMinutes()) +
+        ":" +
+        pad(d.getSeconds()) +
+        "." +
+        pad(d.getMilliseconds(), 3)
+      );
+    }
+
+    function getHeader(headers, name) {
+      if (!headers) return "";
+      const target = name.toLowerCase();
+      for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === target && headers[key] && headers[key].length > 0) {
+          return headers[key][0];
+        }
+      }
+      return "";
+    }
+
+    function renderKVTable(rows, highlightKeys = false) {
+      if (!rows || rows.length === 0) {
+        return '<div class="ti-muted">(none)</div>';
+      }
+      let html = '<table class="ti-kv-table"><tbody>';
+      for (const [k, v] of rows) {
+        const hl = highlightKeys && HIGHLIGHT_HEADERS.has(String(k).toLowerCase());
+        html +=
+          "<tr" +
+          (hl ? ' class="highlight"' : "") +
+          '><td class="ti-kv-key">' +
+          escapeHtml(k) +
+          '</td><td class="ti-kv-val">' +
+          escapeHtml(v) +
+          "</td></tr>";
+      }
+      html += "</tbody></table>";
+      return html;
+    }
+
+    function headersToRows(headers) {
+      if (!headers) return [];
+      const rows = [];
+      const keys = Object.keys(headers).sort((a, b) => a.localeCompare(b));
+      for (const k of keys) {
+        const vals = headers[k] || [];
+        for (const v of vals) {
+          rows.push([k, v]);
+        }
+      }
+      return rows;
+    }
+
+    function parseQueryRows(rawUrl) {
+      if (!rawUrl) return [];
+      try {
+        const u = new URL(rawUrl, window.location.origin);
+        const rows = [];
+        u.searchParams.forEach((v, k) => rows.push([k, v]));
+        return rows;
+      } catch {
+        return [];
+      }
+    }
+
+    function highlightJSONValue(val, depth) {
+      const pad = "  ".repeat(depth);
+      const childPad = "  ".repeat(depth + 1);
+      if (val === null) {
+        return '<span class="ti-json-null">null</span>';
+      }
+      const t = typeof val;
+      if (t === "boolean") {
+        return '<span class="ti-json-bool">' + String(val) + "</span>";
+      }
+      if (t === "number") {
+        return '<span class="ti-json-num">' + String(val) + "</span>";
+      }
+      if (t === "string") {
+        return '<span class="ti-json-str">' + escapeHtml(JSON.stringify(val)) + "</span>";
+      }
+      if (Array.isArray(val)) {
+        if (val.length === 0) return '<span class="ti-json-punc">[]</span>';
+        const items = val.map((item) => childPad + highlightJSONValue(item, depth + 1));
+        return (
+          '<span class="ti-json-punc">[</span>\n' +
+          items.join('<span class="ti-json-punc">,</span>\n') +
+          "\n" +
+          pad +
+          '<span class="ti-json-punc">]</span>'
+        );
+      }
+      const keys = Object.keys(val);
+      if (keys.length === 0) return '<span class="ti-json-punc">{}</span>';
+      const pairs = keys.map(
+        (k) =>
+          childPad +
+          '<span class="ti-json-key">' +
+          escapeHtml(JSON.stringify(k)) +
+          '</span><span class="ti-json-punc">: </span>' +
+          highlightJSONValue(val[k], depth + 1)
+      );
+      return (
+        '<span class="ti-json-punc">{</span>\n' +
+        pairs.join('<span class="ti-json-punc">,</span>\n') +
+        "\n" +
+        pad +
+        '<span class="ti-json-punc">}</span>'
+      );
+    }
+
+    function tryHighlightJSON(text) {
+      if (!text) return null;
+      const trimmed = text.trim();
+      if (!trimmed || (trimmed[0] !== "{" && trimmed[0] !== "[")) return null;
+      try {
+        return highlightJSONValue(JSON.parse(trimmed), 0);
+      } catch {
+        return null;
+      }
+    }
+
+    function decodeBase64Url(segment) {
+      const normalized = segment.replace(/-/g, "+").replace(/_/g, "/");
+      const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+      const bin = atob(padded);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      return new TextDecoder().decode(bytes);
+    }
+
+    function tryDecodeJWT(token) {
+      if (typeof token !== "string") return null;
+      const parts = token.trim().split(".");
+      if (parts.length !== 3) return null;
+      try {
+        const header = JSON.parse(decodeBase64Url(parts[0]));
+        const payload = JSON.parse(decodeBase64Url(parts[1]));
+        if (!header || typeof header !== "object" || !payload || typeof payload !== "object") {
+          return null;
+        }
+        return { header, payload };
+      } catch {
+        return null;
+      }
+    }
+
+    function extractJWTsFromRequest(entry) {
+      const found = [];
+      const auth = getHeader(entry.request_headers, "Authorization");
+      if (auth && auth.toLowerCase().startsWith("bearer ")) {
+        const raw = auth.slice(7).trim();
+        const decoded = tryDecodeJWT(raw);
+        if (decoded) {
+          found.push({ label: "Authorization Bearer", raw, decoded });
+        }
+      }
+      return found;
+    }
+
+    function extractJWTsFromResponse(entry) {
+      const found = [];
+      if (!entry.response_body) return found;
+      try {
+        const parsed = JSON.parse(entry.response_body);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const field of ["access_token", "id_token"]) {
+            if (typeof parsed[field] === "string") {
+              const decoded = tryDecodeJWT(parsed[field]);
+              if (decoded) {
+                found.push({ label: field, raw: parsed[field], decoded });
+              }
+            }
+          }
+        }
+      } catch {
+        // Not JSON
+      }
+      return found;
+    }
+
+    function formatJwtTimestamps(payload) {
+      const notes = [];
+      if (typeof payload.iat === "number") {
+        notes.push("iat: " + new Date(payload.iat * 1000).toISOString());
+      }
+      if (typeof payload.exp === "number") {
+        notes.push("exp: " + new Date(payload.exp * 1000).toISOString());
+      }
+      return notes.join("  ·  ");
+    }
+
+    function renderJWTDetails(jwts) {
+      if (!jwts || jwts.length === 0) return "";
+      let html = "";
+      for (const item of jwts) {
+        const idx = renderedJwtTokens.length;
+        renderedJwtTokens.push(item.raw);
+        const timeNote = formatJwtTimestamps(item.decoded.payload);
+        const kid = item.decoded.header && item.decoded.header.kid ? item.decoded.header.kid : "(none)";
+        const alg = item.decoded.header && item.decoded.header.alg ? item.decoded.header.alg : "?";
+        html +=
+          '<details class="ti-details">' +
+          "<summary><span>Decoded JWT · " +
+          escapeHtml(item.label) +
+          "</span></summary>" +
+          '<div class="ti-details-body">' +
+          '<div class="ti-jwt-verify-bar">' +
+          '<span class="ti-jwt-kid">alg=' +
+          escapeHtml(alg) +
+          " · kid=" +
+          escapeHtml(kid) +
+          "</span>" +
+          '<button type="button" class="ti-mini-btn ti-verify-jwt-btn" data-jwt-idx="' +
+          idx +
+          '">Verify signature vs. JWKS</button>' +
+          "</div>" +
+          '<div class="ti-verify-slot" data-jwt-slot="' +
+          idx +
+          '"></div>' +
+          '<div class="ti-jwt-grid">' +
+          '<div><div class="ti-sublabel"><span>Header</span></div><pre class="ti-pre">' +
+          highlightJSONValue(item.decoded.header, 0) +
+          "</pre></div>" +
+          '<div><div class="ti-sublabel"><span>Payload Claims</span></div><pre class="ti-pre">' +
+          highlightJSONValue(item.decoded.payload, 0) +
+          "</pre></div>" +
+          "</div>" +
+          (timeNote ? '<div class="ti-jwt-note">' + escapeHtml(timeNote) + "</div>" : "") +
+          "</div>" +
+          "</details>";
+      }
+      return html;
+    }
+
+    function renderVerifyResultHTML(result) {
+      const cls = result.valid
+        ? result.expired
+          ? "ti-verify-result warn"
+          : "ti-verify-result ok"
+        : "ti-verify-result err";
+      const label = result.valid
+        ? result.expired
+          ? "Signature valid (expired)"
+          : "Signature verified"
+        : result.opaque
+          ? "Opaque token"
+          : "Verification failed";
+      let meta = [];
+      if (result.alg) meta.push("alg=" + result.alg);
+      if (result.matched_key) {
+        meta.push("kty=" + result.matched_key.kty);
+        if (result.matched_key.key_bits) meta.push(result.matched_key.key_bits + "-bit");
+        if (result.matched_key.crv) meta.push(result.matched_key.crv);
+        if (result.matched_key.kid) meta.push("kid=" + result.matched_key.kid);
+      } else if (result.kid) {
+        meta.push("kid=" + result.kid);
+      }
+      const jumpBtn = result.jwks_entry_id
+        ? '<button type="button" class="ti-mini-btn ti-jump-jwks-btn" data-entry-id="' +
+          escapeHtml(result.jwks_entry_id) +
+          '">Inspect JWKS (#' +
+          escapeHtml(result.jwks_entry_id) +
+          ")</button>"
+        : "";
+      const rawJwkHTML =
+        result.matched_key && result.matched_key.raw_jwk
+          ? '<details class="ti-details" style="margin-top:0.25rem;"><summary><span>Matched JWK from /.well-known/jwks.json</span></summary><div class="ti-details-body"><pre class="ti-pre">' +
+            highlightJSONValue(result.matched_key.raw_jwk, 0) +
+            "</pre></div></details>"
+          : "";
+      return (
+        '<div class="' +
+        cls +
+        '">' +
+        '<div class="ti-verify-row">' +
+        "<strong>" +
+        escapeHtml(label) +
+        "</strong>" +
+        jumpBtn +
+        "</div>" +
+        "<div>" +
+        escapeHtml(result.reason || "") +
+        "</div>" +
+        (meta.length > 0
+          ? '<div class="ti-verify-meta">' + escapeHtml(meta.join(" · ")) + "</div>"
+          : "") +
+        rawJwkHTML +
+        "</div>"
+      );
+    }
+
+    function renderBody(body, headers, truncated) {
+      if (!body) {
+        return '<div class="ti-muted">(empty body)</div>';
+      }
+      const ct = getHeader(headers, "Content-Type").toLowerCase();
+      let html = "";
+
+      if (ct.includes("application/x-www-form-urlencoded")) {
+        const params = new URLSearchParams(body);
+        const rows = [];
+        params.forEach((v, k) => rows.push([k, v]));
+        if (rows.length > 0) {
+          html += renderKVTable(rows, false);
+          html +=
+            '<details class="ti-details"><summary><span>Raw form-encoded body</span></summary><div class="ti-details-body"><pre class="ti-pre">' +
+            escapeHtml(body) +
+            "</pre></div></details>";
+        } else {
+          html += '<pre class="ti-pre">' + escapeHtml(body) + "</pre>";
+        }
+      } else {
+        const highlighted = tryHighlightJSON(body);
+        if (highlighted !== null) {
+          html += '<pre class="ti-pre">' + highlighted + "</pre>";
+        } else {
+          html += '<pre class="ti-pre">' + escapeHtml(body) + "</pre>";
+        }
+      }
+
+      if (truncated) {
+        html += '<div class="ti-muted" style="margin-top:0.35rem;">(Body truncated at 256 KiB)</div>';
+      }
+      return html;
+    }
+
+    function shellQuote(str) {
+      return "'" + String(str).replace(/'/g, "'\\''") + "'";
+    }
+
+    function buildCurlCommand(entry) {
+      const parts = ["curl", "-i", "-X", entry.method || "GET", shellQuote(entry.url || "")];
+      const headers = entry.request_headers || {};
+      const keys = Object.keys(headers).sort((a, b) => a.localeCompare(b));
+      for (const k of keys) {
+        if (k.toLowerCase() === "host" || k.toLowerCase() === "content-length") continue;
+        for (const v of headers[k] || []) {
+          parts.push("-H", shellQuote(k + ": " + v));
+        }
+      }
+      if (entry.request_body) {
+        parts.push("--data-raw", shellQuote(entry.request_body));
+      }
+      return parts.join(" ");
+    }
+
+    function copyTextWithFeedback(btn, text, defaultLabel) {
+      if (!navigator.clipboard || btn.dataset.copying === "1") return;
+      const prev = btn.innerHTML;
+      btn.dataset.copying = "1";
+      navigator.clipboard.writeText(text).then(
+        () => {
+          btn.textContent = "Copied!";
+          setTimeout(() => {
+            btn.innerHTML = prev || defaultLabel;
+            delete btn.dataset.copying;
+          }, 1200);
+        },
+        () => {
+          delete btn.dataset.copying;
+        }
+      );
+    }
+
+    function filteredEntries() {
+      const q = searchQuery.trim().toLowerCase();
+      return allEntries.filter((e) => {
+        if (activeFilter !== "all" && e.channel !== activeFilter) return false;
+        if (!q) return true;
+        const hay = [
+          e.method,
+          e.url,
+          e.path,
+          e.host,
+          e.summary,
+          e.flow,
+          e.channel,
+          String(e.status_code || ""),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    function renderCounts() {
+      let back = 0;
+      let front = 0;
+      for (const e of allEntries) {
+        if (e.channel === "backchannel") back++;
+        else if (e.channel === "frontchannel") front++;
+      }
+      countAllEl.textContent = String(allEntries.length);
+      countBackEl.textContent = String(back);
+      countFrontEl.textContent = String(front);
+    }
+
+    function renderList() {
+      const items = filteredEntries();
+      if (items.length === 0) {
+        const reason = searchQuery.trim()
+          ? 'No exchanges matching "' + escapeHtml(searchQuery.trim()) + '".'
+          : "No " +
+            (activeFilter === "all" ? "" : escapeHtml(activeFilter) + " ") +
+            "exchanges captured yet.";
+        listEl.innerHTML =
+          '<div class="ti-empty"><div class="ti-empty-icon">' +
+          ICON_SERVER +
+          "</div><div>" +
+          reason +
+          "</div></div>";
+        selectedId = null;
+        renderDetail();
+        return;
+      }
+
+      const exists = items.some((e) => e.id === selectedId);
+      if (followLatest || !exists) {
+        selectedId = items[items.length - 1].id;
+      }
+
+      let html = "";
+      for (const entry of items) {
+        const isBack = entry.channel === "backchannel";
+        const chClass = isBack ? "backchannel" : "frontchannel";
+        const chIcon = isBack ? ICON_SERVER : ICON_BROWSER;
+        const chLabel = isBack ? "BACKCHANNEL" : "FRONTCHANNEL";
+        const isSelected = entry.id === selectedId;
+        const displayPath = entry.path || entry.url;
+
+        html +=
+          '<button type="button" class="ti-item ' +
+          chClass +
+          (isSelected ? " selected" : "") +
+          '" data-id="' +
+          escapeHtml(entry.id) +
+          '">' +
+          '<div class="ti-item-top">' +
+          '<div class="ti-item-top-left">' +
+          '<span class="ti-channel-badge ' +
+          chClass +
+          '">' +
+          chIcon +
+          " " +
+          chLabel +
+          "</span>" +
+          "</div>" +
+          '<div class="ti-item-top-right">' +
+          '<span class="' +
+          statusClass(entry) +
+          '">' +
+          escapeHtml(statusLabel(entry)) +
+          "</span>" +
+          '<span class="ti-ms">' +
+          escapeHtml(entry.completed ? entry.duration_ms + "ms" : "...") +
+          "</span>" +
+          "</div>" +
+          "</div>" +
+          '<div class="ti-item-mid">' +
+          '<span class="ti-method ' +
+          escapeHtml(entry.method) +
+          '">' +
+          escapeHtml(entry.method) +
+          "</span>" +
+          '<span class="ti-item-path" title="' +
+          escapeHtml(entry.url) +
+          '">' +
+          escapeHtml(displayPath) +
+          "</span>" +
+          "</div>" +
+          '<div class="ti-item-bottom">' +
+          '<span class="ti-item-summary">' +
+          escapeHtml((entry.summary || entry.host || "") + " · " + (entry.flow || "")) +
+          "</span>" +
+          '<span class="ti-item-seq">#' +
+          escapeHtml(entry.id) +
+          " · " +
+          escapeHtml(formatTime(entry.started_at)) +
+          "</span>" +
+          "</div>" +
+          "</button>";
+      }
+
+      listEl.innerHTML = html;
+
+      if (followLatest) {
+        listEl.scrollTop = listEl.scrollHeight;
+      }
+
+      listEl.querySelectorAll(".ti-item").forEach((row) => {
+        row.addEventListener("click", () => {
+          const clickedId = Number(row.dataset.id);
+          const lastItem = items[items.length - 1];
+          selectedId = clickedId;
+          followLatest = Boolean(lastItem && clickedId === lastItem.id);
+          renderList();
+        });
+      });
+
+      renderDetail();
+    }
+
+    function renderDetail() {
+      const entry = allEntries.find((e) => e.id === selectedId);
+      if (!entry) {
+        if (lastDetailKey !== "empty") {
+          lastDetailKey = "empty";
+          detailEl.innerHTML =
+            '<div class="ti-empty"><div class="ti-empty-icon">' +
+            ICON_SERVER +
+            "</div><div>Select a captured exchange on the left to inspect its full request and response.</div></div>";
+        }
+        return;
+      }
+
+      const detailKey =
+        entry.id +
+        ":" +
+        activeViewTab +
+        ":" +
+        Boolean(entry.completed) +
+        ":" +
+        entry.status_code +
+        ":" +
+        entry.duration_ms +
+        ":" +
+        (entry.error || "");
+      if (detailKey === lastDetailKey) {
+        return;
+      }
+      lastDetailKey = detailKey;
+
+      const isBack = entry.channel === "backchannel";
+      const chClass = isBack ? "backchannel" : "frontchannel";
+      const chIcon = isBack ? ICON_SERVER : ICON_BROWSER;
+      const chLabel = isBack ? "BACKCHANNEL" : "FRONTCHANNEL";
+      renderedJwtTokens = [];
+
+      const reqTitle = isBack ? "Outgoing Request" : "Incoming Request";
+      const reqDirClass = isBack ? "outgoing" : "incoming";
+      const reqArrow = isBack ? "↑" : "↓";
+      const reqSub = isBack
+        ? "Client → " + (entry.host || "upstream")
+        : "Browser → Client";
+
+      const respTitle = isBack ? "Incoming Response" : "Outgoing Response";
+      const respDirClass = isBack ? "incoming" : "outgoing";
+      const respArrow = isBack ? "↓" : "↑";
+      const respSub = isBack
+        ? (entry.host || "upstream") + " → Client"
+        : "Client → Browser";
+
+      const queryRows = parseQueryRows(entry.url);
+      const reqHeaderRows = headersToRows(entry.request_headers);
+      const respHeaderRows = headersToRows(entry.response_headers);
+      const reqJWTs = extractJWTsFromRequest(entry);
+      const respJWTs = extractJWTsFromResponse(entry);
+
+      const locationHeader = getHeader(entry.response_headers, "Location");
+      let redirectHTML = "";
+      if (locationHeader) {
+        const locParams = parseQueryRows(locationHeader);
+        redirectHTML =
+          '<div>' +
+          '<div class="ti-sublabel"><span>Redirect Target (Location)</span></div>' +
+          '<div class="ti-redirect-box">' +
+          '<div class="ti-redirect-url">' +
+          escapeHtml(locationHeader) +
+          "</div>" +
+          (locParams.length > 0 ? renderKVTable(locParams, false) : "") +
+          "</div>" +
+          "</div>";
+      }
+
+      const reqBlockHTML =
+        '<div class="ti-block">' +
+        '<div class="ti-block-head">' +
+        '<div class="ti-block-title"><span class="ti-dir-pill ' +
+        reqDirClass +
+        '">' +
+        reqArrow +
+        "</span> " +
+        reqTitle +
+        "</div>" +
+        '<span class="ti-block-sub">' +
+        escapeHtml(reqSub) +
+        "</span>" +
+        "</div>" +
+        '<div class="ti-block-content">' +
+        (queryRows.length > 0
+          ? '<div><div class="ti-sublabel"><span>Query Parameters (' +
+            queryRows.length +
+            ")</span></div>" +
+            renderKVTable(queryRows, false) +
+            "</div>"
+          : "") +
+        '<div><div class="ti-sublabel"><span>Headers (' +
+        reqHeaderRows.length +
+        ")</span></div>" +
+        renderKVTable(reqHeaderRows, true) +
+        renderJWTDetails(reqJWTs) +
+        "</div>" +
+        '<div><div class="ti-sublabel"><span>Body</span>' +
+        (entry.request_body
+          ? '<button type="button" class="ti-mini-btn" id="ti-copy-req-body">' +
+            ICON_COPY +
+            " Copy</button>"
+          : "") +
+        "</div>" +
+        renderBody(entry.request_body, entry.request_headers, entry.request_truncated) +
+        "</div>" +
+        "</div>" +
+        "</div>";
+
+      const respBodySection =
+        entry.error && !entry.status_code
+          ? '<div><div class="ti-sublabel"><span>Transport Error</span></div><div class="ti-error-box">' +
+            escapeHtml(entry.error) +
+            "</div></div>"
+          : redirectHTML +
+            '<div><div class="ti-sublabel"><span>Headers (' +
+            respHeaderRows.length +
+            ")</span></div>" +
+            renderKVTable(respHeaderRows, true) +
+            "</div>" +
+            '<div><div class="ti-sublabel"><span>Body</span>' +
+            (entry.response_body
+              ? '<button type="button" class="ti-mini-btn" id="ti-copy-resp-body">' +
+                ICON_COPY +
+                " Copy</button>"
+              : "") +
+            "</div>" +
+            renderBody(entry.response_body, entry.response_headers, entry.response_truncated) +
+            renderJWTDetails(respJWTs) +
+            "</div>";
+
+      const respBlockHTML =
+        '<div class="ti-block">' +
+        '<div class="ti-block-head">' +
+        '<div class="ti-block-title"><span class="ti-dir-pill ' +
+        respDirClass +
+        '">' +
+        respArrow +
+        "</span> " +
+        respTitle +
+        ' <span class="' +
+        statusClass(entry) +
+        '">' +
+        escapeHtml(entry.status_text || statusLabel(entry)) +
+        "</span>" +
+        "</div>" +
+        '<span class="ti-block-sub">' +
+        escapeHtml(respSub) +
+        "</span>" +
+        "</div>" +
+        '<div class="ti-block-content">' +
+        respBodySection +
+        "</div>" +
+        "</div>";
+
+      let bodyContent = "";
+      if (activeViewTab === "request") bodyContent = reqBlockHTML;
+      else if (activeViewTab === "response") bodyContent = respBlockHTML;
+      else bodyContent = reqBlockHTML + respBlockHTML;
+
+      detailEl.innerHTML =
+        '<div class="ti-hero ' +
+        chClass +
+        '">' +
+        '<div class="ti-hero-top">' +
+        '<div class="ti-hero-badges">' +
+        '<span class="ti-channel-badge ' +
+        chClass +
+        '">' +
+        chIcon +
+        " " +
+        chLabel +
+        "</span>" +
+        '<span class="ti-flow-diagram ' +
+        chClass +
+        '">' +
+        escapeHtml(entry.flow) +
+        "</span>" +
+        '<span class="' +
+        statusClass(entry) +
+        '">' +
+        escapeHtml(entry.status_text || statusLabel(entry)) +
+        "</span>" +
+        "</div>" +
+        '<div class="ti-hero-meta">' +
+        "<span>#" +
+        escapeHtml(entry.id) +
+        "</span>" +
+        "<span>·</span>" +
+        "<span>" +
+        escapeHtml(formatTime(entry.started_at)) +
+        "</span>" +
+        "<span>·</span>" +
+        "<span>" +
+        escapeHtml(entry.completed ? entry.duration_ms + " ms" : "in flight") +
+        "</span>" +
+        "</div>" +
+        "</div>" +
+        '<div class="ti-hero-title-row">' +
+        '<div class="ti-hero-title">' +
+        escapeHtml(entry.summary || entry.path) +
+        "</div>" +
+        '<div class="ti-hero-actions">' +
+        '<button type="button" class="ti-mini-btn" id="ti-copy-url">' +
+        ICON_COPY +
+        " Copy URL</button>" +
+        '<button type="button" class="ti-mini-btn" id="ti-copy-curl">' +
+        ICON_TERMINAL +
+        " Copy cURL</button>" +
+        "</div>" +
+        "</div>" +
+        '<div class="ti-hero-url">' +
+        '<span class="ti-method ' +
+        escapeHtml(entry.method) +
+        '">' +
+        escapeHtml(entry.method) +
+        "</span>" +
+        "<span>" +
+        escapeHtml(entry.url) +
+        "</span>" +
+        "</div>" +
+        '<div class="ti-view-tabs" role="tablist">' +
+        '<button type="button" class="ti-view-tab' +
+        (activeViewTab === "both" ? " active" : "") +
+        '" data-view="both">Request &amp; Response</button>' +
+        '<button type="button" class="ti-view-tab' +
+        (activeViewTab === "request" ? " active" : "") +
+        '" data-view="request">' +
+        escapeHtml(reqTitle) +
+        "</button>" +
+        '<button type="button" class="ti-view-tab' +
+        (activeViewTab === "response" ? " active" : "") +
+        '" data-view="response">' +
+        escapeHtml(respTitle) +
+        "</button>" +
+        "</div>" +
+        "</div>" +
+        '<div class="ti-inspector-body">' +
+        bodyContent +
+        "</div>";
+
+      detailEl.querySelectorAll(".ti-view-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          activeViewTab = tab.dataset.view;
+          renderDetail();
+        });
+      });
+
+      const copyUrlBtn = document.getElementById("ti-copy-url");
+      if (copyUrlBtn) {
+        copyUrlBtn.addEventListener("click", () => copyTextWithFeedback(copyUrlBtn, entry.url, "Copy URL"));
+      }
+      const copyCurlBtn = document.getElementById("ti-copy-curl");
+      if (copyCurlBtn) {
+        copyCurlBtn.addEventListener("click", () =>
+          copyTextWithFeedback(copyCurlBtn, buildCurlCommand(entry), "Copy cURL")
+        );
+      }
+      const copyReqBodyBtn = document.getElementById("ti-copy-req-body");
+      if (copyReqBodyBtn) {
+        copyReqBodyBtn.addEventListener("click", () =>
+          copyTextWithFeedback(copyReqBodyBtn, entry.request_body || "", "Copy")
+        );
+      }
+      const copyRespBodyBtn = document.getElementById("ti-copy-resp-body");
+      if (copyRespBodyBtn) {
+        copyRespBodyBtn.addEventListener("click", () =>
+          copyTextWithFeedback(copyRespBodyBtn, entry.response_body || "", "Copy")
+        );
+      }
+
+      detailEl.querySelectorAll(".ti-verify-jwt-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const idx = Number(btn.dataset.jwtIdx);
+          const rawToken = renderedJwtTokens[idx];
+          const slot = detailEl.querySelector('.ti-verify-slot[data-jwt-slot="' + idx + '"]');
+          if (!rawToken || !slot) return;
+          const prevText = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = "Verifying...";
+          try {
+            const res = await fetch("/jwt/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ token: rawToken }),
+            });
+            const data = await res.json();
+            slot.innerHTML = renderVerifyResultHTML(data);
+            if (data.jwks_entry_id && !allEntries.some((e) => e.id === data.jwks_entry_id)) {
+              fetchTraffic(true);
+            }
+            slot.querySelectorAll(".ti-jump-jwks-btn").forEach((jump) => {
+              jump.addEventListener("click", () => {
+                selectTrafficEntry(Number(jump.dataset.entryId));
+              });
+            });
+          } catch (err) {
+            slot.innerHTML =
+              '<div class="ti-verify-result err"><strong>Verification request failed</strong><div>' +
+              escapeHtml(String(err)) +
+              "</div></div>";
+          } finally {
+            btn.disabled = false;
+            btn.textContent = prevText;
+          }
+        });
+      });
+    }
+
+    async function selectTrafficEntry(id) {
+      if (!id) return;
+      if (!allEntries.some((e) => e.id === id)) {
+        await fetchTraffic(true);
+      }
+      if (activeFilter !== "all") {
+        activeFilter = "all";
+        filterBtns.forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
+      }
+      if (searchQuery) {
+        searchQuery = "";
+        if (searchInput) searchInput.value = "";
+      }
+      selectedId = id;
+      followLatest = false;
+      lastDetailKey = null;
+      renderList();
+      const row = listEl.querySelector('.ti-item[data-id="' + id + '"]');
+      if (row) {
+        row.scrollIntoView({ block: "nearest" });
+      }
+      if (inspectorEl) {
+        inspectorEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    function applyEntries(entries, forceFollow) {
+      allEntries = Array.isArray(entries) ? entries : [];
+      if (forceFollow) {
+        followLatest = true;
+      }
+      renderCounts();
+      renderList();
+    }
+
+    async function fetchTraffic(forceFollow = false) {
+      try {
+        const res = await fetch("/traffic", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        applyEntries(data.entries || [], forceFollow);
+      } catch {
+        // Ignore transient network errors
+      }
+    }
+
+    function setLiveState(connected, text) {
+      liveEl.className = connected ? "ti-live-pill connected" : "ti-live-pill";
+      liveEl.innerHTML =
+        '<span class="ti-live-dot"></span><span>' + escapeHtml(text) + "</span>";
+    }
+
+    function connectStream() {
+      if (typeof EventSource === "undefined") {
+        setLiveState(false, "Manual");
+        fetchTraffic();
+        return;
+      }
+      eventSource = new EventSource("/traffic/stream");
+      eventSource.addEventListener("open", () => {
+        setLiveState(true, "Live");
+      });
+      eventSource.addEventListener("snapshot", (evt) => {
+        setLiveState(true, "Live");
+        try {
+          const data = JSON.parse(evt.data);
+          applyEntries(data.entries || [], false);
+        } catch {
+          // Ignore malformed event
+        }
+      });
+      eventSource.addEventListener("error", () => {
+        setLiveState(false, "Reconnecting");
+      });
+    }
+
+    filterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeFilter = btn.dataset.filter;
+        filterBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        followLatest = true;
+        renderList();
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener("input", (e) => {
+        searchQuery = e.target.value || "";
+        renderList();
+      });
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      if (!inspectorEl || !inspectorEl.contains(document.activeElement)) return;
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const items = filteredEntries();
+      if (items.length === 0) return;
+      const idx = items.findIndex((item) => item.id === selectedId);
+      if (idx === -1) return;
+      const nextIdx = e.key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(items.length - 1, idx + 1);
+      if (nextIdx === idx) return;
+      e.preventDefault();
+      selectedId = items[nextIdx].id;
+      followLatest = nextIdx === items.length - 1;
+      renderList();
+      const activeEl = listEl.querySelector('.ti-item[data-id="' + selectedId + '"]');
+      if (activeEl) {
+        activeEl.focus();
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+    });
+
+    refreshBtn.addEventListener("click", () => fetchTraffic(false));
+
+    clearBtn.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/traffic", { method: "DELETE" });
+        if (res.ok) {
+          followLatest = true;
+          lastDetailKey = null;
+          applyEntries([], true);
+        }
+      } catch {
+        // Ignore error
+      }
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if (eventSource) {
+        eventSource.close();
+      }
+    });
+
+    window.refreshTrafficInspector = fetchTraffic;
+    window.selectTrafficEntry = selectTrafficEntry;
+
+    fetchTraffic(true);
+    connectStream();
+  })();
+</script>
+{{end}}

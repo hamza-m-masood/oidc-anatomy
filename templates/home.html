@@ -1,9 +1,9 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Auth0 Go Web App</title>
+    <title>sample-oauth-client</title>
     <style>
       * {
         margin: 0;
@@ -12,82 +12,202 @@
       }
       body {
         font-family:
-          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        background: #0a0a0a;
-        color: #e2e8f0;
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        background: #f6f5f2;
+        color: #1c1b18;
         min-height: 100vh;
+        -webkit-font-smoothing: antialiased;
+      }
+      .topbar {
+        background: #ffffff;
+        border-bottom: 1px solid #e2e0d8;
+      }
+      .topbar-inner {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 0 1.5rem;
+        height: 52px;
         display: flex;
         align-items: center;
-        justify-content: center;
+        justify-content: space-between;
+        gap: 1rem;
       }
-      .container {
-        text-align: center;
-        padding: 3rem;
-        background: #1a1a2e;
-        border-radius: 16px;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-        max-width: 440px;
-        width: 90%;
+      .app-wordmark {
+        display: flex;
+        align-items: baseline;
+        gap: 0.55rem;
+        min-width: 0;
       }
-      .logo {
-        width: 48px;
-        height: 48px;
-        margin: 0 auto 1.5rem;
-        background: linear-gradient(135deg, #635bff, #00d4aa);
-        border-radius: 12px;
-      }
-      h1 {
-        font-size: 2rem;
+      .app-wordmark strong {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.88rem;
         font-weight: 700;
-        margin-bottom: 0.5rem;
-        color: #f8fafc;
+        color: #1c1b18;
+        letter-spacing: -0.02em;
       }
-      p {
-        color: #94a3b8;
-        font-size: 1.05rem;
-        margin-bottom: 2rem;
-        line-height: 1.6;
+      .app-wordmark span {
+        font-size: 0.78rem;
+        color: #838076;
+      }
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
       }
       .btn {
-        display: inline-block;
-        padding: 0.85rem 2.5rem;
-        background: linear-gradient(135deg, #635bff, #4f46e5);
-        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.95rem;
+        background: #1c1b18;
+        color: #ffffff;
         text-decoration: none;
-        border-radius: 8px;
-        font-size: 1rem;
+        border: 1px solid #1c1b18;
+        border-radius: 5px;
+        font-size: 0.82rem;
         font-weight: 600;
-        transition:
-          transform 0.2s,
-          box-shadow 0.2s;
-        box-shadow: 0 4px 14px rgba(99, 91, 255, 0.4);
+        white-space: nowrap;
+        transition: background 0.12s ease;
       }
       .btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 20px rgba(99, 91, 255, 0.6);
+        background: #33312b;
       }
-      .footer {
-        margin-top: 2rem;
-        font-size: 0.85rem;
-        color: #475569;
+      .flow-bar {
+        width: 100%;
+        background: #ffffff;
+        border: 1px solid #e2e0d8;
+        border-radius: 6px;
+        overflow: hidden;
       }
-      .footer a {
-        color: #635bff;
-        text-decoration: none;
+      .flow-bar-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.58rem 1.15rem;
+        background: #faf9f6;
+        border-bottom: 1px solid #e2e0d8;
+      }
+      .flow-bar-head h1 {
+        font-size: 0.84rem;
+        font-weight: 650;
+        color: #1c1b18;
+      }
+      .flow-preview {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.73rem;
+        color: #57554d;
+        background: #efeee9;
+        padding: 0.14rem 0.48rem;
+        border-radius: 4px;
+        word-break: break-all;
+      }
+      .flow-options {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.55rem 1.15rem;
+        padding: 0.72rem 1.15rem;
+      }
+      .flow-opt {
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.42rem;
+        font-size: 0.8rem;
+        color: #1c1b18;
+        user-select: none;
+      }
+      .flow-opt input {
+        cursor: pointer;
+        accent-color: #1c1b18;
+        width: 14px;
+        height: 14px;
+      }
+      .flow-opt small {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.71rem;
+        color: #716e66;
+      }
+      .flow-opt.warn small {
+        color: #b45309;
+      }
+      .flow-opt.danger small {
+        color: #b91c1c;
       }
     </style>
+    {{template "traffic_inspector_styles"}}
   </head>
   <body>
-    <div class="container">
-      <div class="logo"></div>
-      <h1>Go + Auth0</h1>
-      <p>
-        Secure authentication for your Go web application, powered by Auth0.
-      </p>
-      <a href="/login" class="btn">Sign In</a>
-      <div class="footer">
-        Protected by <a href="https://auth0.com">Auth0</a>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="app-wordmark">
+          <strong>sample-oauth-client</strong>
+          <span>Go &middot; OAuth 2.0 / OIDC</span>
+        </div>
+        <div class="topbar-actions">
+          <a href="/login?pkce=1" id="signin-btn" class="btn">Sign in with Auth0</a>
+        </div>
       </div>
-    </div>
+    </header>
+
+    <main class="page-shell">
+      <section class="flow-bar" aria-label="Login flow options">
+        <div class="flow-bar-head">
+          <h1>Login Flow Options</h1>
+          <code id="flow-url-preview" class="flow-preview">GET /login?pkce=1</code>
+        </div>
+        <div class="flow-options">
+          <label class="flow-opt">
+            <input type="checkbox" data-param="pkce" checked />
+            <span>PKCE <small>S256</small></span>
+          </label>
+          <label class="flow-opt">
+            <input type="checkbox" data-param="offline_access" />
+            <span>offline_access <small>refresh_token</small></span>
+          </label>
+          <label class="flow-opt warn">
+            <input type="checkbox" data-param="omit_audience" />
+            <span>Omit audience <small>opaque token</small></span>
+          </label>
+          <label class="flow-opt warn">
+            <input type="checkbox" data-param="drop_scope" />
+            <span>Drop scope <small>{{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &rarr; 403</small></span>
+          </label>
+          <label class="flow-opt danger">
+            <input type="checkbox" data-param="break_state" />
+            <span>Break state <small>CSRF &rarr; 400</small></span>
+          </label>
+        </div>
+      </section>
+
+      {{template "traffic_inspector_panel"}}
+    </main>
+
+    <script>
+      (function () {
+        const signinBtn = document.getElementById("signin-btn");
+        const previewEl = document.getElementById("flow-url-preview");
+        const boxes = document.querySelectorAll(".flow-opt input[data-param]");
+
+        function syncLoginURL() {
+          const params = new URLSearchParams();
+          boxes.forEach((box) => {
+            if (box.checked) {
+              params.set(box.dataset.param, "1");
+            }
+          });
+          const qs = params.toString();
+          const href = qs ? "/login?" + qs : "/login";
+          if (signinBtn) signinBtn.setAttribute("href", href);
+          if (previewEl) previewEl.textContent = "GET " + href;
+        }
+
+        boxes.forEach((box) => box.addEventListener("change", syncLoginURL));
+        syncLoginURL();
+      })();
+    </script>
+    {{template "traffic_inspector_script"}}
   </body>
 </html>
