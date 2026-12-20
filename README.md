@@ -1,6 +1,6 @@
-# Auth0 OAuth 2.0 Client + Protected Resource API Demo
+# OIDC Anatomy
 
-An educational Go project demonstrating the separation between an **OAuth 2.0 Web Client** (`:3000`) and a **Protected Resource Server / API** (`:8080`) that validates Auth0 JWT access tokens.
+An interactive Go workbench for dissecting **OpenID Connect (OIDC)** and **OAuth 2.0** flows end to end—separating an **OIDC Web Client** (`:3000`) with a live frontchannel/backchannel HTTP Traffic Inspector from a **Protected Resource API** (`:8080`) that validates JWT access tokens against Auth0's JWKS.
 
 ## Architecture
 
