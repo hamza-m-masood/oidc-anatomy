@@ -182,6 +182,8 @@ Environment variables:
 | `BRIDGE_BODY_LIMIT` | `262144` (256 KiB) | Max captured request/response body bytes |
 
 Dependency-free self-test (classification, JSON shape, ingest delivery): `python3 mitm_observer_bridge.py --selftest`
+
+For the full Camunda 8 → Auth0 walkthrough (Auth0 tenant prep, the Helm values that route component traffic through the proxy, the JVM truststore recipe, and what each hop should look like in the Observer), see **[docs/observing-camunda.md](docs/observing-camunda.md)**.
 - **Local development only**: the observer intentionally displays full unredacted headers, cookies, secrets, and tokens for educational debugging. Do not expose `/traffic`, `/traffic/stream`, `/internal/entries`, or `/session/tokens` in production.
 
 ### 5. MITM Token-Tampering Demo (`modify_token.py`)

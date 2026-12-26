@@ -217,6 +217,10 @@ class ObserverBridge:
         resp = flow.response
         started = resp.timestamp_start if resp else req.timestamp_start
         ended = resp.timestamp_end if resp else (req.timestamp_end or started)
+        # flow.error carries .msg in current mitmproxy (older versions used
+        # .message); tolerate both so the hook never crashes on one or other.
+        err = flow.error
+        err_text = getattr(err, "msg", None) or getattr(err, "message", "") if err else ""
         entry = self.bridge.entry(
             req.method,
             req.pretty_url,
@@ -230,7 +234,7 @@ class ObserverBridge:
             (resp.raw_content or b"") if resp else b"",
             started,
             max(0.0, (ended - started) * 1000),
-            flow.error.message if flow.error else "",
+            err_text,
         )
         self.bridge.deliver([entry])
 
