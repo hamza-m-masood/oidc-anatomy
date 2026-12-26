@@ -160,6 +160,18 @@ func LoginHandler(auth *Authenticator) http.HandlerFunc {
 	}
 }
 
+// newCallbackError builds the error payload shared by the callback error page.
+// The caller fills in ReturnPath once the session is known.
+func newCallbackError(status int, code, title, message, hint string) *callbackErrorData {
+	return &callbackErrorData{
+		StatusCode: status,
+		ErrorCode:  code,
+		Title:      title,
+		Message:    message,
+		Hint:       hint,
+	}
+}
+
 // CallbackHandler handles the OIDC authorization code callback after authentication.
 func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -168,130 +180,11 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 		pending, _ := sessionVault.TakePending(flowID)
 		delete(session.Values, "flow_id")
 
-		// reject renders the shared callback error page. Each early return
-		// below just picks the status, code, title, message and hint.
-		reject := func(status int, code, title, message, hint string) {
-			renderCallbackError(w, status, callbackErrorData{
-				StatusCode: status,
-				ErrorCode:  code,
-				Title:      title,
-				Message:    message,
-				Hint:       hint,
-				ReturnPath: callbackReturnPath(session),
-			})
-		}
-
-		if oauthErr := r.URL.Query().Get("error"); oauthErr != "" {
-			reject(http.StatusBadRequest, oauthErr, "Authorization Server Returned an Error",
-				r.URL.Query().Get("error_description"),
-				"Inspect the frontchannel /callback query parameters in the Traffic Observer.")
+		profile, sd, errData := runCallback(r, auth, session, pending)
+		if errData != nil {
+			errData.ReturnPath = callbackReturnPath(session)
+			renderCallbackError(w, errData.StatusCode, *errData)
 			return
-		}
-
-		expectedState, _ := session.Values["state"].(string)
-		if pending != nil && pending.StateExpected != "" {
-			expectedState = pending.StateExpected
-		}
-		receivedState := r.URL.Query().Get("state")
-
-		// Verify the state parameter to prevent CSRF attacks.
-		if expectedState == "" || receivedState != expectedState {
-			renderCallbackError(w, http.StatusBadRequest, callbackErrorData{
-				StatusCode:    http.StatusBadRequest,
-				ErrorCode:     "invalid_state",
-				Title:         "CSRF State Mismatch Rejected",
-				Message:       "The state query parameter returned on /callback did not match the state stored in the client session. Token exchange was aborted.",
-				ExpectedState: expectedState,
-				ReceivedState: receivedState,
-				Hint:          "Compare the Location header in /login with the incoming /callback query parameters in the Traffic Observer.",
-				ReturnPath:    callbackReturnPath(session),
-			})
-			return
-		}
-
-		code := r.URL.Query().Get("code")
-		if code == "" {
-			reject(http.StatusBadRequest, "missing_code", "Missing Authorization Code",
-				"No authorization code was present on /callback.", "")
-			return
-		}
-
-		// Exchange the authorization code for tokens (with PKCE if enabled for this flow).
-		codeVerifier := ""
-		if pending != nil && pending.Options.PKCE {
-			codeVerifier = pending.CodeVerifier
-		}
-		tokenSet, err := auth.ExchangeCode(r.Context(), code, codeVerifier)
-		if err != nil {
-			log.Printf("token exchange failed: %v", err)
-			reject(http.StatusUnauthorized, "token_exchange_failed", "Authorization Code Exchange Failed",
-				err.Error(), "Inspect the backchannel token endpoint request and response in the Traffic Observer.")
-			return
-		}
-
-		// Cryptographically verify the OIDC ID token against the discovered JWKS.
-		var idClaims map[string]any
-		if tokenSet.IDToken != "" {
-			idClaims, err = auth.ValidateIDToken(r.Context(), tokenSet.IDToken)
-			if err != nil {
-				log.Printf("id_token validation failed: %v", err)
-				reject(http.StatusUnauthorized, "invalid_id_token", "ID Token Verification Failed",
-					err.Error(), "Inspect the JWKS response and decoded id_token claims in the Traffic Observer.")
-				return
-			}
-		}
-
-		// Verify the nonce: the ID token must echo the value this client sent
-		// on /authorize, which rejects replayed ID tokens from other logins.
-		if pending != nil && pending.NonceExpected != "" && tokenSet.IDToken != "" {
-			receivedNonce, _ := idClaims["nonce"].(string)
-			if receivedNonce == "" || receivedNonce != pending.NonceExpected {
-				log.Printf("id_token nonce mismatch: expected %q, received %q", pending.NonceExpected, receivedNonce)
-				reject(http.StatusBadRequest, "nonce_mismatch", "ID Token Nonce Mismatch Rejected",
-					"The nonce inside the ID token did not match the nonce this client sent on the /authorize redirect. Login was aborted so a replayed ID token cannot be accepted.",
-					"Compare the nonce parameter on the /login redirect with the decoded id_token claims in the Traffic Observer.")
-				return
-			}
-		}
-
-		// Retrieve profile claims from userinfo_endpoint when available, falling
-		// back to verified ID token claims (some providers scope access tokens
-		// solely to custom APIs rather than /userinfo).
-		userClaims, err := auth.FetchUserInfo(r.Context(), tokenSet.AccessToken)
-		if err != nil {
-			log.Printf("userinfo lookup failed (falling back to id_token claims if present): %v", err)
-			if len(idClaims) == 0 {
-				reject(http.StatusInternalServerError, "userinfo_failed", "Failed to Fetch UserInfo",
-					err.Error(), "")
-				return
-			}
-		}
-		profile := buildUserProfile(userClaims, idClaims)
-
-		now := time.Now().UTC()
-		sd := &SessionData{
-			AccessToken:  tokenSet.AccessToken,
-			IDToken:      tokenSet.IDToken,
-			RefreshToken: tokenSet.RefreshToken,
-			TokenType:    tokenSet.TokenType,
-			Scope:        tokenSet.Scope,
-			ExpiresIn:    tokenSet.ExpiresIn,
-			ObtainedAt:   now,
-			ExpiresAt:    tokenSet.ExpiresAt(now),
-			LastAuthCode: code,
-			Audience:     auth.Audience,
-		}
-		if pending != nil {
-			sd.FlowOptions = pending.Options
-			sd.CodeVerifier = pending.CodeVerifier
-			sd.CodeChallenge = pending.CodeChallenge
-			sd.StateExpected = pending.StateExpected
-			sd.StateSent = pending.StateSent
-			sd.NonceSent = pending.NonceSent
-			sd.Audience = pending.Audience
-			sd.RequestedScope = pending.RequestedScope
-		} else {
-			sd.RequestedScope = auth.RequestedScopeFor(LoginFlowOptions{})
 		}
 
 		if oldSID, _ := session.Values["sid"].(string); oldSID != "" {
@@ -314,6 +207,142 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 
 		http.Redirect(w, r, "/user", http.StatusTemporaryRedirect)
 	}
+}
+
+// runCallback performs every validation and backchannel step of the
+// authorization-code flow. It returns either the profile + session data or a
+// ready-to-render callback error.
+func runCallback(r *http.Request, auth *Authenticator, session *sessions.Session, pending *PendingFlow) (map[string]interface{}, *SessionData, *callbackErrorData) {
+	q := r.URL.Query()
+	if oauthErr := q.Get("error"); oauthErr != "" {
+		return nil, nil, newCallbackError(http.StatusBadRequest, oauthErr,
+			"Authorization Server Returned an Error", q.Get("error_description"),
+			"Inspect the frontchannel /callback query parameters in the Traffic Observer.")
+	}
+	if errData := callbackStateError(session, pending, q.Get("state")); errData != nil {
+		return nil, nil, errData
+	}
+	code := q.Get("code")
+	if code == "" {
+		return nil, nil, newCallbackError(http.StatusBadRequest, "missing_code",
+			"Missing Authorization Code", "No authorization code was present on /callback.", "")
+	}
+	tokenSet, errData := exchangeCallbackCode(r, auth, code, pending)
+	if errData != nil {
+		return nil, nil, errData
+	}
+	idClaims, errData := verifyCallbackIDToken(r, auth, tokenSet, pending)
+	if errData != nil {
+		return nil, nil, errData
+	}
+	profile, errData := fetchCallbackProfile(r, auth, tokenSet, idClaims)
+	if errData != nil {
+		return nil, nil, errData
+	}
+	return profile, newCallbackSessionData(auth, tokenSet, code, pending), nil
+}
+
+// callbackStateError compares the state query parameter with the value stored
+// for this flow (the CSRF protection check).
+func callbackStateError(session *sessions.Session, pending *PendingFlow, receivedState string) *callbackErrorData {
+	expectedState, _ := session.Values["state"].(string)
+	if pending != nil && pending.StateExpected != "" {
+		expectedState = pending.StateExpected
+	}
+	if expectedState != "" && receivedState == expectedState {
+		return nil
+	}
+	errData := newCallbackError(http.StatusBadRequest, "invalid_state", "CSRF State Mismatch Rejected",
+		"The state query parameter returned on /callback did not match the state stored in the client session. Token exchange was aborted.",
+		"Compare the Location header in /login with the incoming /callback query parameters in the Traffic Observer.")
+	errData.ExpectedState = expectedState
+	errData.ReceivedState = receivedState
+	return errData
+}
+
+// exchangeCallbackCode redeems the authorization code, sending the PKCE
+// code_verifier only when the flow opted into PKCE.
+func exchangeCallbackCode(r *http.Request, auth *Authenticator, code string, pending *PendingFlow) (*TokenResponse, *callbackErrorData) {
+	codeVerifier := ""
+	if pending != nil && pending.Options.PKCE {
+		codeVerifier = pending.CodeVerifier
+	}
+	tokenSet, err := auth.ExchangeCode(r.Context(), code, codeVerifier)
+	if err != nil {
+		log.Printf("token exchange failed: %v", err)
+		return nil, newCallbackError(http.StatusUnauthorized, "token_exchange_failed", "Authorization Code Exchange Failed",
+			err.Error(), "Inspect the backchannel token endpoint request and response in the Traffic Observer.")
+	}
+	return tokenSet, nil
+}
+
+// verifyCallbackIDToken cryptographically verifies the ID token (when present)
+// and checks that its nonce echoes the value sent on /authorize.
+func verifyCallbackIDToken(r *http.Request, auth *Authenticator, tokenSet *TokenResponse, pending *PendingFlow) (map[string]any, *callbackErrorData) {
+	if tokenSet.IDToken == "" {
+		return nil, nil
+	}
+	idClaims, err := auth.ValidateIDToken(r.Context(), tokenSet.IDToken)
+	if err != nil {
+		log.Printf("id_token validation failed: %v", err)
+		return nil, newCallbackError(http.StatusUnauthorized, "invalid_id_token", "ID Token Verification Failed",
+			err.Error(), "Inspect the JWKS response and decoded id_token claims in the Traffic Observer.")
+	}
+	if pending != nil && pending.NonceExpected != "" {
+		receivedNonce, _ := idClaims["nonce"].(string)
+		if receivedNonce == "" || receivedNonce != pending.NonceExpected {
+			log.Printf("id_token nonce mismatch: expected %q, received %q", pending.NonceExpected, receivedNonce)
+			return nil, newCallbackError(http.StatusBadRequest, "nonce_mismatch", "ID Token Nonce Mismatch Rejected",
+				"The nonce inside the ID token did not match the nonce this client sent on the /authorize redirect. Login was aborted so a replayed ID token cannot be accepted.",
+				"Compare the nonce parameter on the /login redirect with the decoded id_token claims in the Traffic Observer.")
+		}
+	}
+	return idClaims, nil
+}
+
+// fetchCallbackProfile loads profile claims from userinfo_endpoint, falling
+// back to the verified ID token claims when userinfo fails or is unavailable.
+func fetchCallbackProfile(r *http.Request, auth *Authenticator, tokenSet *TokenResponse, idClaims map[string]any) (map[string]interface{}, *callbackErrorData) {
+	userClaims, err := auth.FetchUserInfo(r.Context(), tokenSet.AccessToken)
+	if err != nil {
+		log.Printf("userinfo lookup failed (falling back to id_token claims if present): %v", err)
+		if len(idClaims) == 0 {
+			return nil, newCallbackError(http.StatusInternalServerError, "userinfo_failed", "Failed to Fetch UserInfo",
+				err.Error(), "")
+		}
+	}
+	return buildUserProfile(userClaims, idClaims), nil
+}
+
+// newCallbackSessionData captures the token bundle and flow metadata that the
+// Session & Tokens workspace displays.
+func newCallbackSessionData(auth *Authenticator, tokenSet *TokenResponse, code string, pending *PendingFlow) *SessionData {
+	now := time.Now().UTC()
+	sd := &SessionData{
+		AccessToken:  tokenSet.AccessToken,
+		IDToken:      tokenSet.IDToken,
+		RefreshToken: tokenSet.RefreshToken,
+		TokenType:    tokenSet.TokenType,
+		Scope:        tokenSet.Scope,
+		ExpiresIn:    tokenSet.ExpiresIn,
+		ObtainedAt:   now,
+		ExpiresAt:    tokenSet.ExpiresAt(now),
+		LastAuthCode: code,
+		Audience:     auth.Audience,
+	}
+	if pending == nil {
+		sd.RequestedScope = auth.RequestedScopeFor(LoginFlowOptions{})
+		return sd
+	}
+	sd.FlowOptions = pending.Options
+	sd.CodeVerifier = pending.CodeVerifier
+	sd.CodeChallenge = pending.CodeChallenge
+	sd.StateExpected = pending.StateExpected
+	sd.StateSent = pending.StateSent
+	sd.NonceSent = pending.NonceSent
+	sd.Audience = pending.Audience
+	sd.RequestedScope = pending.RequestedScope
+	return sd
 }
 
 func buildUserProfile(userInfo, idClaims map[string]any) map[string]interface{} {

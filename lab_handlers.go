@@ -283,28 +283,38 @@ func VerifyJWTHandler(auth *Authenticator, rec *traffic.TrafficRecorder) http.Ha
 			token = sessionTokenByWhich(r, req.Which)
 		}
 
-		jwksURI := ""
-		if auth != nil {
-			jwksURI = auth.JWKSURI()
-		}
-		jwks, entryID := FindCapturedJWKS(rec, jwksURI)
-		if jwks == nil && auth != nil {
-			fetched, err := auth.FetchJWKS(r.Context())
-			if err != nil {
-				writeProxyJSON(w, http.StatusBadGateway, JWTVerificationResult{
-					Valid:  false,
-					Reason: fmt.Sprintf("Failed to fetch JWKS: %v", err),
-				})
-				return
-			}
-			jwks = fetched
-			if _, freshID := FindCapturedJWKS(rec, auth.JWKSURI()); freshID > 0 {
-				entryID = freshID
-			}
+		jwks, entryID, err := findOrFetchJWKS(r, auth, rec)
+		if err != nil {
+			writeProxyJSON(w, http.StatusBadGateway, JWTVerificationResult{
+				Valid:  false,
+				Reason: fmt.Sprintf("Failed to fetch JWKS: %v", err),
+			})
+			return
 		}
 
 		writeProxyJSON(w, http.StatusOK, VerifyJWTSignature(token, jwks, entryID))
 	}
+}
+
+// findOrFetchJWKS prefers a JWKS already captured in the TrafficRecorder and
+// falls back to fetching the discovered jwks_uri on demand.
+func findOrFetchJWKS(r *http.Request, auth *Authenticator, rec *traffic.TrafficRecorder) (*JWKS, int64, error) {
+	jwksURI := ""
+	if auth != nil {
+		jwksURI = auth.JWKSURI()
+	}
+	jwks, entryID := FindCapturedJWKS(rec, jwksURI)
+	if jwks != nil || auth == nil {
+		return jwks, entryID, nil
+	}
+	fetched, err := auth.FetchJWKS(r.Context())
+	if err != nil {
+		return nil, 0, err
+	}
+	if _, freshID := FindCapturedJWKS(rec, auth.JWKSURI()); freshID > 0 {
+		entryID = freshID
+	}
+	return fetched, entryID, nil
 }
 
 // sessionTokenByWhich returns the named token from the current session vault.

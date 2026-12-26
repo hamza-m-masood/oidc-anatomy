@@ -166,6 +166,19 @@ func (a *Authenticator) Discover(ctx context.Context) (*OIDCDiscovery, error) {
 		return nil, errors.New("issuer URL is not configured")
 	}
 
+	doc, err := a.fetchDiscovery(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	a.mu.Lock()
+	a.Discovery = doc
+	a.mu.Unlock()
+	return doc, nil
+}
+
+// fetchDiscovery performs the discovery HTTP request and validates the document.
+func (a *Authenticator) fetchDiscovery(ctx context.Context) (*OIDCDiscovery, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.DiscoveryURL(), nil)
 	if err != nil {
 		return nil, err
@@ -185,7 +198,11 @@ func (a *Authenticator) Discover(ctx context.Context) (*OIDCDiscovery, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("discovery endpoint returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
+	return decodeDiscovery(body)
+}
 
+// decodeDiscovery parses and validates an OIDC discovery document.
+func decodeDiscovery(body []byte) (*OIDCDiscovery, error) {
 	var doc OIDCDiscovery
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, fmt.Errorf("invalid OIDC discovery JSON: %w", err)
@@ -193,11 +210,19 @@ func (a *Authenticator) Discover(ctx context.Context) (*OIDCDiscovery, error) {
 	if doc.Issuer == "" || doc.AuthorizationEndpoint == "" || doc.TokenEndpoint == "" || doc.JWKSURI == "" {
 		return nil, errors.New("OIDC discovery document missing required endpoints (issuer, authorization_endpoint, token_endpoint, jwks_uri)")
 	}
-
-	a.mu.Lock()
-	a.Discovery = &doc
-	a.mu.Unlock()
 	return &doc, nil
+}
+
+// authEndpoint returns the discovered authorization_endpoint, or the
+// conventional <issuer>/authorize fallback when discovery has not run.
+func (a *Authenticator) authEndpoint() string {
+	a.mu.RLock()
+	doc := a.Discovery
+	a.mu.RUnlock()
+	if doc != nil && doc.AuthorizationEndpoint != "" {
+		return doc.AuthorizationEndpoint
+	}
+	return strings.TrimRight(a.IssuerURL, "/") + "/authorize"
 }
 
 // EnsureDiscovery returns the cached discovery document, fetching it if needed.
@@ -269,17 +294,7 @@ func (a *Authenticator) AuthorizationURL(state string) string {
 // AuthorizationURLWithOptions builds the OIDC authorization endpoint URL
 // incorporating PKCE, offline_access, audience/resource, and scope toggles.
 func (a *Authenticator) AuthorizationURLWithOptions(state, nonce string, opts LoginFlowOptions, codeChallenge string) string {
-	a.mu.RLock()
-	doc := a.Discovery
-	a.mu.RUnlock()
-
-	endpoint := ""
-	if doc != nil && doc.AuthorizationEndpoint != "" {
-		endpoint = doc.AuthorizationEndpoint
-	} else {
-		endpoint = strings.TrimRight(a.IssuerURL, "/") + "/authorize"
-	}
-
+	endpoint := a.authEndpoint()
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return endpoint
@@ -453,23 +468,29 @@ func (a *Authenticator) ValidateIDToken(ctx context.Context, rawIDToken string) 
 		return nil, err
 	}
 
-	iss, _ := claims["iss"].(string)
-	if iss != doc.Issuer {
-		return nil, fmt.Errorf("id_token iss mismatch: got %q, expected %q", iss, doc.Issuer)
+	if err := validateIDTokenClaims(claims, doc.Issuer, a.ClientID); err != nil {
+		return nil, err
+	}
+	return claims, nil
+}
+
+// validateIDTokenClaims checks the claims OIDC Core §3.1.3.7 requires the
+// client to verify: issuer, audience, and expiry (with one minute of clock skew).
+func validateIDTokenClaims(claims map[string]any, issuer, clientID string) error {
+	if iss, _ := claims["iss"].(string); iss != issuer {
+		return fmt.Errorf("id_token iss mismatch: got %q, expected %q", iss, issuer)
 	}
 
-	if !claimAudienceContains(claims["aud"], a.ClientID) {
-		return nil, fmt.Errorf("id_token aud does not include client_id %q", a.ClientID)
+	if !claimAudienceContains(claims["aud"], clientID) {
+		return fmt.Errorf("id_token aud does not include client_id %q", clientID)
 	}
 
 	if expFloat, ok := claims["exp"].(float64); ok {
-		// Allow one minute of clock skew between this host and the provider.
 		if time.Now().After(time.Unix(int64(expFloat), 0).Add(time.Minute)) {
-			return nil, errors.New("id_token is expired")
+			return errors.New("id_token is expired")
 		}
 	}
-
-	return claims, nil
+	return nil
 }
 
 // parseIDTokenClaims decodes the payload segment of a compact JWT. The

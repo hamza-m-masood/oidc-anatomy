@@ -87,18 +87,27 @@ func FindCapturedJWKS(rec *traffic.TrafficRecorder, jwksURI ...string) (*JWKS, i
 	entries := rec.List()
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
-		if !e.Completed || e.StatusCode != http.StatusOK || e.ResponseBody == "" {
-			continue
-		}
 		if !looksLikeJWKSEndpoint(e.URL, e.Path, targetURI) {
 			continue
 		}
-		var doc JWKS
-		if err := json.Unmarshal([]byte(e.ResponseBody), &doc); err == nil && len(doc.Keys) > 0 {
-			return &doc, e.ID
+		if doc, ok := parseCapturedJWKS(e); ok {
+			return doc, e.ID
 		}
 	}
 	return nil, 0
+}
+
+// parseCapturedJWKS returns the parsed JWKS from a completed, successful
+// capture, or false when the entry is not usable.
+func parseCapturedJWKS(e traffic.TrafficEntry) (*JWKS, bool) {
+	if !e.Completed || e.StatusCode != http.StatusOK || e.ResponseBody == "" {
+		return nil, false
+	}
+	var doc JWKS
+	if err := json.Unmarshal([]byte(e.ResponseBody), &doc); err != nil || len(doc.Keys) == 0 {
+		return nil, false
+	}
+	return &doc, true
 }
 
 func looksLikeJWKSEndpoint(entryURL, path, targetURI string) bool {
@@ -133,65 +142,84 @@ func VerifyJWTSignature(rawToken string, jwks *JWKS, jwksEntryID int64) JWTVerif
 		return res
 	}
 
-	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil {
-		res.Opaque = true
-		res.Reason = "JWT header is not valid base64url."
-		return res
-	}
-	var header jwtHeader
-	if err := json.Unmarshal(headerBytes, &header); err != nil {
-		res.Opaque = true
-		res.Reason = "JWT header is not valid JSON (likely an encrypted JWE or opaque token)."
+	header, reason, opaque := parseJWTHeader(parts[0])
+	if reason != "" {
+		res.Opaque = opaque
+		res.Reason = reason
 		return res
 	}
 	res.Alg, res.KID, res.Typ = header.Alg, header.KID, header.Typ
 
-	claims, payloadErr := decodeJWTPayload(parts[1])
-	if payloadErr != "" {
-		res.Reason = payloadErr
+	claims, reason := decodeJWTPayload(parts[1])
+	if reason != "" {
+		res.Reason = reason
 		return res
 	}
-	if expVal, ok := claims["exp"].(float64); ok && expVal > 0 {
-		res.Expired = time.Now().Unix() >= int64(expVal)
-	}
+	res.Expired = jwtExpired(claims)
 
-	if strings.EqualFold(header.Alg, "none") || header.Alg == "" {
-		res.Reason = "Unsigned token (alg=none or missing alg) is rejected."
-		return res
-	}
-
-	if jwks == nil || len(jwks.Keys) == 0 {
-		res.Reason = "No JWKS keys available to verify signature."
-		return res
-	}
-
-	matched, available := matchJWK(jwks, header.KID)
-	res.AvailableKIDs = available
-	if matched == nil {
-		res.Reason = fmt.Sprintf("No matching public key found in JWKS for kid=%q.", header.KID)
-		return res
-	}
-
-	sigBytes, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		res.Reason = "JWT signature is not valid base64url."
-		return res
-	}
-
-	signingInput := []byte(parts[0] + "." + parts[1])
-	if reason := verifySignature(header.Alg, matched, signingInput, sigBytes, &res); reason != "" {
+	if reason, ok := verifyAgainstJWKS(header, parts, jwks, &res); !ok {
 		res.Reason = reason
 		return res
 	}
 
 	res.Valid = true
-	if res.Expired {
-		res.Reason = fmt.Sprintf("Cryptographic %s signature is valid against JWK kid=%q, but the token exp claim is in the past.", header.Alg, matched.KID)
-	} else {
-		res.Reason = fmt.Sprintf("Cryptographic %s signature verified using public key kid=%q from /.well-known/jwks.json.", header.Alg, matched.KID)
-	}
+	res.Reason = verifiedReason(header.Alg, res.KID, res.Expired)
 	return res
+}
+
+// verifyAgainstJWKS rejects unsigned tokens, finds the matching JWK and checks
+// the JWS signature. It returns a failure reason and false when verification
+// fails; on success it fills res.MatchedKey and res.AvailableKIDs.
+func verifyAgainstJWKS(header jwtHeader, parts []string, jwks *JWKS, res *JWTVerificationResult) (string, bool) {
+	if strings.EqualFold(header.Alg, "none") || header.Alg == "" {
+		return "Unsigned token (alg=none or missing alg) is rejected.", false
+	}
+	if jwks == nil || len(jwks.Keys) == 0 {
+		return "No JWKS keys available to verify signature.", false
+	}
+
+	matched, available := matchJWK(jwks, header.KID)
+	res.AvailableKIDs = available
+	if matched == nil {
+		return fmt.Sprintf("No matching public key found in JWKS for kid=%q.", header.KID), false
+	}
+
+	sigBytes, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return "JWT signature is not valid base64url.", false
+	}
+
+	if reason := verifySignature(header.Alg, matched, []byte(parts[0]+"."+parts[1]), sigBytes, res); reason != "" {
+		return reason, false
+	}
+	return "", true
+}
+
+// parseJWTHeader decodes the header segment. opaque is true when the segment
+// is not a readable JWS header at all (for example an opaque or encrypted token).
+func parseJWTHeader(segment string) (header jwtHeader, reason string, opaque bool) {
+	headerBytes, err := base64.RawURLEncoding.DecodeString(segment)
+	if err != nil {
+		return jwtHeader{}, "JWT header is not valid base64url.", true
+	}
+	if err := json.Unmarshal(headerBytes, &header); err != nil {
+		return jwtHeader{}, "JWT header is not valid JSON (likely an encrypted JWE or opaque token).", true
+	}
+	return header, "", false
+}
+
+// jwtExpired reports whether the exp claim (when present) is in the past.
+func jwtExpired(claims map[string]any) bool {
+	expVal, ok := claims["exp"].(float64)
+	return ok && expVal > 0 && time.Now().Unix() >= int64(expVal)
+}
+
+// verifiedReason is the human-readable success message shown in the UI.
+func verifiedReason(alg, kid string, expired bool) string {
+	if expired {
+		return fmt.Sprintf("Cryptographic %s signature is valid against JWK kid=%q, but the token exp claim is in the past.", alg, kid)
+	}
+	return fmt.Sprintf("Cryptographic %s signature verified using public key kid=%q from /.well-known/jwks.json.", alg, kid)
 }
 
 // decodeJWTPayload decodes the claims segment and returns a human-readable
@@ -331,38 +359,46 @@ type ecdsaSigningKey struct {
 	coordSize int // bytes in r and s (a JWS ES* signature is r || s)
 }
 
+// ecdsaAlgorithm describes the curve, hash and coordinate size for one ES* alg.
+type ecdsaAlgorithm struct {
+	curve     elliptic.Curve
+	hash      crypto.Hash
+	coordSize int
+}
+
+var ecdsaAlgorithms = map[string]ecdsaAlgorithm{
+	"ES256": {curve: elliptic.P256(), hash: crypto.SHA256, coordSize: 32},
+	"ES384": {curve: elliptic.P384(), hash: crypto.SHA384, coordSize: 48},
+	"ES512": {curve: elliptic.P521(), hash: crypto.SHA512, coordSize: 66},
+}
+
 func jwkToECDSASigningKey(k *JWK, alg string) (*ecdsaSigningKey, error) {
 	if k.KTY != "EC" {
 		return nil, fmt.Errorf("kty=%q, expected EC", k.KTY)
 	}
-	var curve elliptic.Curve
-	var hashAlg crypto.Hash
-	var coordSize int
-	switch alg {
-	case "ES256":
-		curve, hashAlg, coordSize = elliptic.P256(), crypto.SHA256, 32
-	case "ES384":
-		curve, hashAlg, coordSize = elliptic.P384(), crypto.SHA384, 48
-	case "ES512":
-		curve, hashAlg, coordSize = elliptic.P521(), crypto.SHA512, 66
-	default:
+	params, ok := ecdsaAlgorithms[alg]
+	if !ok {
 		return nil, fmt.Errorf("unsupported EC alg %q", alg)
 	}
-	xBytes, err := base64.RawURLEncoding.DecodeString(k.X)
-	if err != nil || len(xBytes) == 0 {
-		return nil, fmt.Errorf("invalid x coordinate")
+	x, err := decodeJWKCoordinate("x", k.X)
+	if err != nil {
+		return nil, err
 	}
-	yBytes, err := base64.RawURLEncoding.DecodeString(k.Y)
-	if err != nil || len(yBytes) == 0 {
-		return nil, fmt.Errorf("invalid y coordinate")
+	y, err := decodeJWKCoordinate("y", k.Y)
+	if err != nil {
+		return nil, err
 	}
-	pub := &ecdsa.PublicKey{
-		Curve: curve,
-		X:     new(big.Int).SetBytes(xBytes),
-		Y:     new(big.Int).SetBytes(yBytes),
+	pub := &ecdsa.PublicKey{Curve: params.curve, X: x, Y: y}
+	if !params.curve.IsOnCurve(pub.X, pub.Y) {
+		return nil, fmt.Errorf("point is not on curve %s", params.curve.Params().Name)
 	}
-	if !curve.IsOnCurve(pub.X, pub.Y) {
-		return nil, fmt.Errorf("point is not on curve %s", curve.Params().Name)
+	return &ecdsaSigningKey{pub: pub, hash: params.hash, coordSize: params.coordSize}, nil
+}
+
+func decodeJWKCoordinate(name, raw string) (*big.Int, error) {
+	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil || len(decoded) == 0 {
+		return nil, fmt.Errorf("invalid %s coordinate", name)
 	}
-	return &ecdsaSigningKey{pub: pub, hash: hashAlg, coordSize: coordSize}, nil
+	return new(big.Int).SetBytes(decoded), nil
 }
