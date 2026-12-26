@@ -13,8 +13,7 @@ import (
 // traffic through a wrapped handler + backchannel client, and verifies the
 // observer receives both the in-flight and completed forms of each entry.
 func TestForwarderDeliversEntriesToObserver(t *testing.T) {
-	var mu = make(chan struct{}, 32)
-	ingested := map[int64]TrafficEntry{}
+	ingestedCh := make(chan TrafficEntry, 64)
 
 	ingest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != IngestPath {
@@ -27,9 +26,8 @@ func TestForwarderDeliversEntriesToObserver(t *testing.T) {
 			t.Errorf("decode ingest payload: %v", err)
 		}
 		for _, e := range payload.Entries {
-			ingested[e.ID] = e
+			ingestedCh <- e
 		}
-		mu <- struct{}{}
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer ingest.Close()
@@ -63,13 +61,16 @@ func TestForwarderDeliversEntriesToObserver(t *testing.T) {
 
 	// The recorder numbers entries 1, 2, ... in capture order, so the
 	// frontchannel hop is ID 1 and the backchannel call is ID 2. Both arrive
-	// twice (in-flight, then completed): wait until the completed form of
-	// both has been upserted.
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		<-mu
-		if len(ingested) >= 2 && ingested[1].Completed && ingested[2].Completed {
-			break
+	// twice (in-flight, then completed): collect them until the completed
+	// form of both has been upserted.
+	ingested := map[int64]TrafficEntry{}
+	deadline := time.After(5 * time.Second)
+	for len(ingested) < 2 || !ingested[1].Completed || !ingested[2].Completed {
+		select {
+		case e := <-ingestedCh:
+			ingested[e.ID] = e
+		case <-deadline:
+			t.Fatalf("timed out waiting for ingested entries: %+v", ingested)
 		}
 	}
 

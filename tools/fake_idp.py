@@ -27,6 +27,7 @@ Environment:
 import base64
 import hashlib
 import json
+import math
 import os
 import random
 import ssl
@@ -98,7 +99,7 @@ class RSAKey:
             if p == q:
                 continue
             self.n = p * q
-            lam = (p - 1) * (q - 1) // __import__("math").gcd(p - 1, q - 1)
+            lam = (p - 1) * (q - 1) // math.gcd(p - 1, q - 1)
             g, x, _ = _egcd(e, lam)
             if g == 1:
                 self.e, self.d = e, x % lam

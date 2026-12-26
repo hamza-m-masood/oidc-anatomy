@@ -1,3 +1,6 @@
+// Package traffic records OAuth/OIDC HTTP exchanges (browser frontchannel hops
+// and server-to-server backchannel calls) in memory and can forward them to the
+// standalone Traffic Observer.
 package traffic
 
 import (
@@ -202,15 +205,21 @@ func (tr *TrafficRecorder) Upsert(entry TrafficEntry) {
 		}
 	}
 	if !replaced {
-		tr.entries = append(tr.entries, deepCopyEntry(entry))
-		if len(tr.entries) > tr.maxEntries {
-			drop := len(tr.entries) - tr.maxEntries
-			copy(tr.entries, tr.entries[drop:])
-			tr.entries = tr.entries[:tr.maxEntries]
-		}
+		tr.appendEntryLocked(deepCopyEntry(entry))
 	}
 	tr.notifyLocked()
 	tr.mu.Unlock()
+}
+
+// appendEntryLocked adds an entry and evicts the oldest ones when the recorder
+// is over its maxEntries limit. Callers must hold tr.mu.
+func (tr *TrafficRecorder) appendEntryLocked(entry TrafficEntry) {
+	tr.entries = append(tr.entries, entry)
+	if len(tr.entries) > tr.maxEntries {
+		drop := len(tr.entries) - tr.maxEntries
+		copy(tr.entries, tr.entries[drop:])
+		tr.entries = tr.entries[:tr.maxEntries]
+	}
 }
 
 // Subscribe registers a listener notified whenever entries are added, updated, or cleared.
@@ -236,12 +245,7 @@ func (tr *TrafficRecorder) begin(entry TrafficEntry) int64 {
 	tr.mu.Lock()
 	tr.nextID++
 	entry.ID = tr.nextID
-	tr.entries = append(tr.entries, entry)
-	if len(tr.entries) > tr.maxEntries {
-		drop := len(tr.entries) - tr.maxEntries
-		copy(tr.entries, tr.entries[drop:])
-		tr.entries = tr.entries[:tr.maxEntries]
-	}
+	tr.appendEntryLocked(entry)
 	tr.notifyLocked()
 	tr.mu.Unlock()
 	return entry.ID
@@ -269,6 +273,9 @@ func (tr *TrafficRecorder) notifyLocked() {
 	}
 }
 
+// recordingRoundTripper captures one backchannel request/response pair. The
+// request and response bodies are read (up to maxCaptureBytes) and then
+// restored so the actual HTTP exchange is not affected by the capture.
 type recordingRoundTripper struct {
 	recorder *TrafficRecorder
 	base     http.RoundTripper

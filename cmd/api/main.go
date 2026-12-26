@@ -10,27 +10,19 @@ import (
 
 	"github.com/joho/godotenv"
 
+	"myapp/internal/config"
 	"myapp/internal/traffic"
 )
 
+// envOrFallback returns the first non-blank environment variable value.
 func envOrFallback(primary, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(primary)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(os.Getenv(fallback))
+	return config.Or(primary, fallback)
 }
 
+// resolveIssuerURL reads OIDC_ISSUER_URL, falling back to the legacy
+// AUTH0_DOMAIN variable.
 func resolveIssuerURL() string {
-	if v := strings.TrimSpace(os.Getenv("OIDC_ISSUER_URL")); v != "" {
-		return v
-	}
-	if domain := strings.TrimSpace(os.Getenv("AUTH0_DOMAIN")); domain != "" {
-		if strings.Contains(domain, "://") {
-			return domain
-		}
-		return "https://" + strings.TrimSuffix(domain, "/") + "/"
-	}
-	return ""
+	return config.IssuerURL()
 }
 
 func main() {
@@ -45,11 +37,11 @@ func main() {
 	algorithms := strings.TrimSpace(os.Getenv("OIDC_JWT_ALGORITHMS"))
 	port := strings.TrimSpace(os.Getenv("API_PORT"))
 	if port == "" {
-		port = "8080"
+		port = config.DefaultAPIPort
 	}
 	requiredScope := strings.TrimSpace(os.Getenv("API_REQUIRED_SCOPE"))
 	if requiredScope == "" {
-		requiredScope = "read:messages"
+		requiredScope = config.DefaultAPIRequiredScope
 	}
 	corsOrigin := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGIN"))
 
@@ -59,7 +51,7 @@ func main() {
 	// Observer - the only calls this server makes that are worth watching,
 	// and the proof that client and resource fetch the SAME JWKS.
 	oidcHTTPClient := &http.Client{Timeout: 15 * time.Second}
-	if observerURL := strings.TrimRight(strings.TrimSpace(os.Getenv("OBSERVER_URL")), "/"); observerURL != "" {
+	if observerURL := config.ObserverURL(); observerURL != "" {
 		recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
 		oidcHTTPClient = recorder.BackchannelClient("Resource → OIDC Provider", 15*time.Second)
 		forwarder := traffic.NewForwarderWithSource(recorder, observerURL, nil, "resource")

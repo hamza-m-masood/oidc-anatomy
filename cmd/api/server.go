@@ -7,6 +7,8 @@ import (
 
 	jwtmiddleware "github.com/auth0/go-jwt-middleware/v3"
 	"github.com/auth0/go-jwt-middleware/v3/validator"
+
+	"myapp/internal/config"
 )
 
 // Config controls the behavior of the demo API HTTP server.
@@ -34,7 +36,7 @@ type claimsSummary struct {
 func NewHandler(mw *jwtmiddleware.JWTMiddleware, cfg Config) http.Handler {
 	requiredScope := cfg.RequiredScope
 	if requiredScope == "" {
-		requiredScope = "read:messages"
+		requiredScope = config.DefaultAPIRequiredScope
 	}
 	allowedOrigin := cfg.CORSAllowedOrigin
 	if allowedOrigin == "" {
@@ -80,12 +82,8 @@ func publicHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func privateHandler(w http.ResponseWriter, r *http.Request) {
-	claims, err := jwtmiddleware.GetClaims[*validator.ValidatedClaims](r.Context())
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error":   "claims_unavailable",
-			"message": "Failed to read validated token claims from request context.",
-		})
+	claims, ok := validatedClaims(w, r)
+	if !ok {
 		return
 	}
 
@@ -98,27 +96,22 @@ func privateHandler(w http.ResponseWriter, r *http.Request) {
 
 func privateScopedHandler(requiredScope string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		claims, err := jwtmiddleware.GetClaims[*validator.ValidatedClaims](r.Context())
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{
-				"error":   "claims_unavailable",
-				"message": "Failed to read validated token claims from request context.",
-			})
+		claims, ok := validatedClaims(w, r)
+		if !ok {
 			return
 		}
 
 		customClaims, ok := claims.CustomClaims.(*CustomClaims)
 		if !ok || !customClaims.HasScopeOrPermission(requiredScope) {
-			var grantedScopes, grantedPerms []string
+			grantedScopes := []string{}
+			grantedPermissions := []string{}
 			if ok {
-				grantedScopes = customClaims.Scopes()
-				grantedPerms = customClaims.Permissions
-			}
-			if grantedScopes == nil {
-				grantedScopes = []string{}
-			}
-			if grantedPerms == nil {
-				grantedPerms = []string{}
+				if scopes := customClaims.Scopes(); scopes != nil {
+					grantedScopes = scopes
+				}
+				if customClaims.Permissions != nil {
+					grantedPermissions = customClaims.Permissions
+				}
 			}
 
 			writeJSON(w, http.StatusForbidden, map[string]any{
@@ -126,7 +119,7 @@ func privateScopedHandler(requiredScope string) http.HandlerFunc {
 				"message":             "Access token is valid, but does not contain the required scope or permission.",
 				"required_scope":      requiredScope,
 				"granted_scopes":      grantedScopes,
-				"granted_permissions": grantedPerms,
+				"granted_permissions": grantedPermissions,
 			})
 			return
 		}
@@ -138,6 +131,20 @@ func privateScopedHandler(requiredScope string) http.HandlerFunc {
 			"claims":         summarizeClaims(claims),
 		})
 	}
+}
+
+// validatedClaims reads the claims stored on the request context by the JWT
+// middleware, writing the shared 500 JSON error when they are missing.
+func validatedClaims(w http.ResponseWriter, r *http.Request) (*validator.ValidatedClaims, bool) {
+	claims, err := jwtmiddleware.GetClaims[*validator.ValidatedClaims](r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error":   "claims_unavailable",
+			"message": "Failed to read validated token claims from request context.",
+		})
+		return nil, false
+	}
+	return claims, true
 }
 
 func summarizeClaims(claims *validator.ValidatedClaims) claimsSummary {

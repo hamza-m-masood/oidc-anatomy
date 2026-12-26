@@ -55,6 +55,42 @@ type SessionData struct {
 	RequestedScope string           `json:"requested_scope,omitempty"`
 }
 
+// applyTokenRefresh updates the session with the tokens returned by a
+// refresh_token grant. rotated reports whether the provider issued a different
+// refresh token, and every refresh is appended to RefreshHistory for the
+// Session & Tokens panel.
+func (sd *SessionData) applyTokenRefresh(tokenSet *TokenResponse, oldRefreshToken string, rotated bool, now time.Time) {
+	if tokenSet.AccessToken != "" {
+		sd.AccessToken = tokenSet.AccessToken
+	}
+	if tokenSet.IDToken != "" {
+		sd.IDToken = tokenSet.IDToken
+	}
+	if tokenSet.RefreshToken != "" {
+		sd.RefreshToken = tokenSet.RefreshToken
+	}
+	if tokenSet.Scope != "" {
+		sd.Scope = tokenSet.Scope
+	}
+	if tokenSet.TokenType != "" {
+		sd.TokenType = tokenSet.TokenType
+	}
+	if tokenSet.ExpiresIn > 0 {
+		sd.ExpiresIn = tokenSet.ExpiresIn
+		sd.ExpiresAt = tokenSet.ExpiresAt(now)
+	}
+	sd.ObtainedAt = now
+	sd.RefreshCount++
+	sd.RefreshHistory = append(sd.RefreshHistory, RefreshEvent{
+		Timestamp:            now,
+		Rotated:              rotated,
+		PreviousRefreshToken: oldRefreshToken,
+		NewRefreshToken:      sd.RefreshToken,
+		Scope:                sd.Scope,
+		ExpiresIn:            sd.ExpiresIn,
+	})
+}
+
 // PendingFlow holds transient state between GET /login and GET /callback.
 type PendingFlow struct {
 	ID             string
@@ -85,6 +121,9 @@ func NewSessionVault() *SessionVault {
 	}
 }
 
+// sessionVault is the process-wide in-memory token/session store. It is a
+// global because this workbench runs as a single-process demo (restarting the
+// server clears it).
 var sessionVault = NewSessionVault()
 
 // PutPending stores a pending login flow and returns its opaque ID.

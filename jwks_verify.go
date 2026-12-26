@@ -1,12 +1,12 @@
 package main
 
 import (
-	"myapp/internal/traffic"
-
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rsa"
+	// Imported for their side effects: crypto.Hash.New needs the SHA-256 and
+	// SHA-512 implementations registered before RS*/ES* verification can use them.
 	_ "crypto/sha256"
 	_ "crypto/sha512"
 	"encoding/base64"
@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"myapp/internal/traffic"
 )
 
 // JWK represents a single JSON Web Key from /.well-known/jwks.json.
@@ -63,6 +65,13 @@ type JWTVerificationResult struct {
 	Reason        string          `json:"reason"`
 }
 
+// jwtHeader is the subset of a JWS header this workbench inspects.
+type jwtHeader struct {
+	Alg string `json:"alg"`
+	KID string `json:"kid"`
+	Typ string `json:"typ"`
+}
+
 // FindCapturedJWKS finds the most recent successful JWKS response recorded in
 // the TrafficRecorder (matching an optional discovered jwksURI or standard JWKS
 // endpoint paths such as /jwks.json, /certs, or /keys) and returns the parsed
@@ -105,68 +114,45 @@ func looksLikeJWKSEndpoint(entryURL, path, targetURI string) bool {
 }
 
 // VerifyJWTSignature cryptographically checks a compact JWS against the given JWKS.
+//
+// It is intentionally self-contained so the workbench can show every step of the
+// check (parse header, find key by kid, verify signature) without magic.
 func VerifyJWTSignature(rawToken string, jwks *JWKS, jwksEntryID int64) JWTVerificationResult {
 	token := strings.TrimSpace(rawToken)
+	res := JWTVerificationResult{JWKSEntryID: jwksEntryID}
+
 	if token == "" {
-		return JWTVerificationResult{
-			Valid:       false,
-			JWKSEntryID: jwksEntryID,
-			Reason:      "No token provided.",
-		}
+		res.Reason = "No token provided."
+		return res
 	}
 
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return JWTVerificationResult{
-			Valid:       false,
-			Opaque:      true,
-			JWKSEntryID: jwksEntryID,
-			Reason:      "Token is not a 3-segment JWT (it is an opaque token and cannot be verified locally with JWKS).",
-		}
+		res.Opaque = true
+		res.Reason = "Token is not a 3-segment JWT (it is an opaque token and cannot be verified locally with JWKS)."
+		return res
 	}
 
 	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return JWTVerificationResult{
-			Valid:       false,
-			Opaque:      true,
-			JWKSEntryID: jwksEntryID,
-			Reason:      "JWT header is not valid base64url.",
-		}
+		res.Opaque = true
+		res.Reason = "JWT header is not valid base64url."
+		return res
 	}
-
-	var header struct {
-		Alg string `json:"alg"`
-		KID string `json:"kid"`
-		Typ string `json:"typ"`
-	}
+	var header jwtHeader
 	if err := json.Unmarshal(headerBytes, &header); err != nil {
-		return JWTVerificationResult{
-			Valid:       false,
-			Opaque:      true,
-			JWKSEntryID: jwksEntryID,
-			Reason:      "JWT header is not valid JSON (likely an encrypted JWE or opaque token).",
-		}
-	}
-
-	res := JWTVerificationResult{
-		Alg:         header.Alg,
-		KID:         header.KID,
-		Typ:         header.Typ,
-		JWKSEntryID: jwksEntryID,
-	}
-
-	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		res.Reason = "JWT payload is not valid base64url."
+		res.Opaque = true
+		res.Reason = "JWT header is not valid JSON (likely an encrypted JWE or opaque token)."
 		return res
 	}
-	var payloadClaims map[string]any
-	if err := json.Unmarshal(payloadBytes, &payloadClaims); err != nil {
-		res.Reason = "JWT payload is not valid JSON."
+	res.Alg, res.KID, res.Typ = header.Alg, header.KID, header.Typ
+
+	claims, payloadErr := decodeJWTPayload(parts[1])
+	if payloadErr != "" {
+		res.Reason = payloadErr
 		return res
 	}
-	if expVal, ok := payloadClaims["exp"].(float64); ok && expVal > 0 {
+	if expVal, ok := claims["exp"].(float64); ok && expVal > 0 {
 		res.Expired = time.Now().Unix() >= int64(expVal)
 	}
 
@@ -180,22 +166,8 @@ func VerifyJWTSignature(rawToken string, jwks *JWKS, jwksEntryID int64) JWTVerif
 		return res
 	}
 
-	available := make([]string, 0, len(jwks.Keys))
-	var matched *JWK
-	for i := range jwks.Keys {
-		k := &jwks.Keys[i]
-		if k.KID != "" {
-			available = append(available, k.KID)
-		}
-		if header.KID != "" && k.KID == header.KID {
-			matched = k
-		}
-	}
+	matched, available := matchJWK(jwks, header.KID)
 	res.AvailableKIDs = available
-
-	if matched == nil && header.KID == "" && len(jwks.Keys) == 1 {
-		matched = &jwks.Keys[0]
-	}
 	if matched == nil {
 		res.Reason = fmt.Sprintf("No matching public key found in JWKS for kid=%q.", header.KID)
 		return res
@@ -208,44 +180,8 @@ func VerifyJWTSignature(rawToken string, jwks *JWKS, jwksEntryID int64) JWTVerif
 	}
 
 	signingInput := []byte(parts[0] + "." + parts[1])
-
-	switch header.Alg {
-	case "RS256", "RS384", "RS512":
-		pub, err := jwkToRSAPublicKey(matched)
-		if err != nil {
-			res.Reason = fmt.Sprintf("Matched JWK kid=%q is not a valid RSA public key: %v", matched.KID, err)
-			return res
-		}
-		res.MatchedKey = buildMatchedJWKInfo(matched, pub.N.BitLen())
-		hashAlg := rsaHashForAlg(header.Alg)
-		h := hashAlg.New()
-		h.Write(signingInput)
-		if err := rsa.VerifyPKCS1v15(pub, hashAlg, h.Sum(nil), sigBytes); err != nil {
-			res.Reason = fmt.Sprintf("Invalid %s signature against JWK kid=%q — header, payload, or signature does not match.", header.Alg, matched.KID)
-			return res
-		}
-	case "ES256", "ES384", "ES512":
-		pub, hashAlg, keySize, err := jwkToECDSAPublicKey(matched, header.Alg)
-		if err != nil {
-			res.Reason = fmt.Sprintf("Matched JWK kid=%q is not a valid EC public key: %v", matched.KID, err)
-			return res
-		}
-		res.MatchedKey = buildMatchedJWKInfo(matched, pub.Curve.Params().BitSize)
-		if len(sigBytes) != 2*keySize {
-			res.Reason = fmt.Sprintf("Invalid %s signature length (%d bytes, expected %d).", header.Alg, len(sigBytes), 2*keySize)
-			return res
-		}
-		r := new(big.Int).SetBytes(sigBytes[:keySize])
-		s := new(big.Int).SetBytes(sigBytes[keySize:])
-		h := hashAlg.New()
-		h.Write(signingInput)
-		if !ecdsa.Verify(pub, h.Sum(nil), r, s) {
-			res.Reason = fmt.Sprintf("Invalid %s signature against JWK kid=%q — header, payload, or signature does not match.", header.Alg, matched.KID)
-			return res
-		}
-	default:
-		res.MatchedKey = buildMatchedJWKInfo(matched, 0)
-		res.Reason = fmt.Sprintf("Unsupported JWT algorithm %q (supported: RS256/384/512, ES256/384/512).", header.Alg)
+	if reason := verifySignature(header.Alg, matched, signingInput, sigBytes, &res); reason != "" {
+		res.Reason = reason
 		return res
 	}
 
@@ -256,6 +192,83 @@ func VerifyJWTSignature(rawToken string, jwks *JWKS, jwksEntryID int64) JWTVerif
 		res.Reason = fmt.Sprintf("Cryptographic %s signature verified using public key kid=%q from /.well-known/jwks.json.", header.Alg, matched.KID)
 	}
 	return res
+}
+
+// decodeJWTPayload decodes the claims segment and returns a human-readable
+// reason string when the segment is not valid base64url JSON.
+func decodeJWTPayload(segment string) (map[string]any, string) {
+	payloadBytes, err := base64.RawURLEncoding.DecodeString(segment)
+	if err != nil {
+		return nil, "JWT payload is not valid base64url."
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
+		return nil, "JWT payload is not valid JSON."
+	}
+	return claims, ""
+}
+
+// matchJWK finds the verification key for kid. When the token carries no kid
+// and the set has exactly one key, that key is used.
+func matchJWK(jwks *JWKS, kid string) (*JWK, []string) {
+	available := make([]string, 0, len(jwks.Keys))
+	var matched *JWK
+	for i := range jwks.Keys {
+		k := &jwks.Keys[i]
+		if k.KID != "" {
+			available = append(available, k.KID)
+		}
+		if kid != "" && k.KID == kid {
+			matched = k
+		}
+	}
+	if matched == nil && kid == "" && len(jwks.Keys) == 1 {
+		matched = &jwks.Keys[0]
+	}
+	return matched, available
+}
+
+// verifySignature checks the JWS signature with the matched JWK. On success it
+// fills res.MatchedKey and returns ""; otherwise it returns the failure reason.
+func verifySignature(alg string, matched *JWK, signingInput, sigBytes []byte, res *JWTVerificationResult) string {
+	switch alg {
+	case "RS256", "RS384", "RS512":
+		pub, err := jwkToRSAPublicKey(matched)
+		if err != nil {
+			return fmt.Sprintf("Matched JWK kid=%q is not a valid RSA public key: %v", matched.KID, err)
+		}
+		res.MatchedKey = buildMatchedJWKInfo(matched, pub.N.BitLen())
+		hashAlg := rsaHashForAlg(alg)
+		h := hashAlg.New()
+		h.Write(signingInput)
+		if err := rsa.VerifyPKCS1v15(pub, hashAlg, h.Sum(nil), sigBytes); err != nil {
+			return fmt.Sprintf("Invalid %s signature against JWK kid=%q — header, payload, or signature does not match.", alg, matched.KID)
+		}
+		return ""
+
+	case "ES256", "ES384", "ES512":
+		key, err := jwkToECDSASigningKey(matched, alg)
+		if err != nil {
+			return fmt.Sprintf("Matched JWK kid=%q is not a valid EC public key: %v", matched.KID, err)
+		}
+		res.MatchedKey = buildMatchedJWKInfo(matched, key.pub.Curve.Params().BitSize)
+		expectedLen := 2 * key.coordSize
+		if len(sigBytes) != expectedLen {
+			return fmt.Sprintf("Invalid %s signature length (%d bytes, expected %d).", alg, len(sigBytes), expectedLen)
+		}
+		r := new(big.Int).SetBytes(sigBytes[:key.coordSize])
+		s := new(big.Int).SetBytes(sigBytes[key.coordSize:])
+		h := key.hash.New()
+		h.Write(signingInput)
+		if !ecdsa.Verify(key.pub, h.Sum(nil), r, s) {
+			return fmt.Sprintf("Invalid %s signature against JWK kid=%q — header, payload, or signature does not match.", alg, matched.KID)
+		}
+		return ""
+
+	default:
+		res.MatchedKey = buildMatchedJWKInfo(matched, 0)
+		return fmt.Sprintf("Unsupported JWT algorithm %q (supported: RS256/384/512, ES256/384/512).", alg)
+	}
 }
 
 func buildMatchedJWKInfo(k *JWK, bits int) *MatchedJWKInfo {
@@ -310,30 +323,38 @@ func jwkToRSAPublicKey(k *JWK) (*rsa.PublicKey, error) {
 	}, nil
 }
 
-func jwkToECDSAPublicKey(k *JWK, alg string) (*ecdsa.PublicKey, crypto.Hash, int, error) {
+// ecdsaSigningKey bundles the parsed public key with the hash and signature
+// coordinate size required by its JWS algorithm.
+type ecdsaSigningKey struct {
+	pub       *ecdsa.PublicKey
+	hash      crypto.Hash
+	coordSize int // bytes in r and s (a JWS ES* signature is r || s)
+}
+
+func jwkToECDSASigningKey(k *JWK, alg string) (*ecdsaSigningKey, error) {
 	if k.KTY != "EC" {
-		return nil, 0, 0, fmt.Errorf("kty=%q, expected EC", k.KTY)
+		return nil, fmt.Errorf("kty=%q, expected EC", k.KTY)
 	}
 	var curve elliptic.Curve
 	var hashAlg crypto.Hash
-	var keySize int
+	var coordSize int
 	switch alg {
 	case "ES256":
-		curve, hashAlg, keySize = elliptic.P256(), crypto.SHA256, 32
+		curve, hashAlg, coordSize = elliptic.P256(), crypto.SHA256, 32
 	case "ES384":
-		curve, hashAlg, keySize = elliptic.P384(), crypto.SHA384, 48
+		curve, hashAlg, coordSize = elliptic.P384(), crypto.SHA384, 48
 	case "ES512":
-		curve, hashAlg, keySize = elliptic.P521(), crypto.SHA512, 66
+		curve, hashAlg, coordSize = elliptic.P521(), crypto.SHA512, 66
 	default:
-		return nil, 0, 0, fmt.Errorf("unsupported EC alg %q", alg)
+		return nil, fmt.Errorf("unsupported EC alg %q", alg)
 	}
 	xBytes, err := base64.RawURLEncoding.DecodeString(k.X)
 	if err != nil || len(xBytes) == 0 {
-		return nil, 0, 0, fmt.Errorf("invalid x coordinate")
+		return nil, fmt.Errorf("invalid x coordinate")
 	}
 	yBytes, err := base64.RawURLEncoding.DecodeString(k.Y)
 	if err != nil || len(yBytes) == 0 {
-		return nil, 0, 0, fmt.Errorf("invalid y coordinate")
+		return nil, fmt.Errorf("invalid y coordinate")
 	}
 	pub := &ecdsa.PublicKey{
 		Curve: curve,
@@ -341,7 +362,7 @@ func jwkToECDSAPublicKey(k *JWK, alg string) (*ecdsa.PublicKey, crypto.Hash, int
 		Y:     new(big.Int).SetBytes(yBytes),
 	}
 	if !curve.IsOnCurve(pub.X, pub.Y) {
-		return nil, 0, 0, fmt.Errorf("point is not on curve %s", curve.Params().Name)
+		return nil, fmt.Errorf("point is not on curve %s", curve.Params().Name)
 	}
-	return pub, hashAlg, keySize, nil
+	return &ecdsaSigningKey{pub: pub, hash: hashAlg, coordSize: coordSize}, nil
 }

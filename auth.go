@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"myapp/internal/config"
 )
 
 // OIDCDiscovery holds the endpoints advertised by /.well-known/openid-configuration.
@@ -40,6 +42,15 @@ type TokenResponse struct {
 	TokenType    string `json:"token_type,omitempty"`
 	Scope        string `json:"scope,omitempty"`
 	ExpiresIn    int64  `json:"expires_in,omitempty"`
+}
+
+// ExpiresAt converts the relative expires_in value into an absolute time.
+// It returns the zero time when the provider did not send expires_in.
+func (t *TokenResponse) ExpiresAt(now time.Time) time.Time {
+	if t == nil || t.ExpiresIn <= 0 {
+		return time.Time{}
+	}
+	return now.Add(time.Duration(t.ExpiresIn) * time.Second)
 }
 
 // OAuthErrorResponse represents an RFC 6749 §5.2 error payload from a token endpoint.
@@ -76,30 +87,19 @@ type Authenticator struct {
 	Discovery *OIDCDiscovery
 }
 
-func envOrFallback(primary, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(primary)); v != "" {
+// envOrDefault returns the trimmed value of name, or fallback when unset.
+func envOrDefault(name, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
 		return v
 	}
-	return strings.TrimSpace(os.Getenv(fallback))
-}
-
-// resolveOIDCIssuerURL reads OIDC_ISSUER_URL, falling back to AUTH0_DOMAIN for
-// backward compatibility with Auth0-style .env files.
-func resolveOIDCIssuerURL() string {
-	if v := strings.TrimSpace(os.Getenv("OIDC_ISSUER_URL")); v != "" {
-		return v
-	}
-	if domain := strings.TrimSpace(os.Getenv("AUTH0_DOMAIN")); domain != "" {
-		if strings.Contains(domain, "://") {
-			return domain
-		}
-		return "https://" + strings.TrimSuffix(domain, "/") + "/"
-	}
-	return ""
+	return fallback
 }
 
 // NewAuthenticator creates an OIDC client from environment variables and runs
 // OIDC Discovery against <OIDC_ISSUER_URL>/.well-known/openid-configuration.
+//
+// OIDC_* variables take precedence; the legacy AUTH0_* names are accepted as
+// fallbacks for backward compatibility.
 func NewAuthenticator(ctx context.Context, httpClient *http.Client) (*Authenticator, error) {
 	issuerURL := resolveOIDCIssuerURL()
 	if issuerURL == "" {
@@ -110,28 +110,6 @@ func NewAuthenticator(ctx context.Context, httpClient *http.Client) (*Authentica
 	if clientID == "" {
 		return nil, errors.New("OIDC_CLIENT_ID (or AUTH0_CLIENT_ID) is required")
 	}
-	clientSecret := envOrFallback("OIDC_CLIENT_SECRET", "AUTH0_CLIENT_SECRET")
-
-	callbackURL := envOrFallback("OIDC_CALLBACK_URL", "AUTH0_CALLBACK_URL")
-	if callbackURL == "" {
-		callbackURL = "http://localhost:3000/callback"
-	}
-
-	audience := envOrFallback("OIDC_AUDIENCE", "AUTH0_AUDIENCE")
-	audienceParam := strings.TrimSpace(os.Getenv("OIDC_AUDIENCE_PARAM"))
-	if audienceParam == "" {
-		audienceParam = "audience"
-	}
-
-	baseScopes := strings.TrimSpace(os.Getenv("OIDC_SCOPES"))
-	if baseScopes == "" {
-		baseScopes = "openid profile email"
-	}
-
-	requiredScope := strings.TrimSpace(os.Getenv("API_REQUIRED_SCOPE"))
-	if requiredScope == "" {
-		requiredScope = "read:messages"
-	}
 
 	if httpClient == nil {
 		httpClient = http.DefaultClient
@@ -140,12 +118,12 @@ func NewAuthenticator(ctx context.Context, httpClient *http.Client) (*Authentica
 	auth := &Authenticator{
 		IssuerURL:      issuerURL,
 		ClientID:       clientID,
-		ClientSecret:   clientSecret,
-		CallbackURL:    callbackURL,
-		Audience:       audience,
-		AudienceParam:  audienceParam,
-		BaseScopes:     baseScopes,
-		RequiredScope:  requiredScope,
+		ClientSecret:   envOrFallback("OIDC_CLIENT_SECRET", "AUTH0_CLIENT_SECRET"),
+		CallbackURL:    envOrDefault("OIDC_CALLBACK_URL", envOrDefault("AUTH0_CALLBACK_URL", config.DefaultCallbackURL)),
+		Audience:       envOrFallback("OIDC_AUDIENCE", "AUTH0_AUDIENCE"),
+		AudienceParam:  envOrDefault("OIDC_AUDIENCE_PARAM", config.DefaultAudienceParam),
+		BaseScopes:     envOrDefault("OIDC_SCOPES", config.DefaultBaseScopes),
+		RequiredScope:  envOrDefault("API_REQUIRED_SCOPE", config.DefaultAPIRequiredScope),
 		LogoutEndpoint: strings.TrimSpace(os.Getenv("OIDC_LOGOUT_URL")),
 		HTTPClient:     httpClient,
 	}
@@ -263,7 +241,7 @@ func GeneratePKCE() (verifier, challenge string, err error) {
 func (a *Authenticator) RequestedScopeFor(opts LoginFlowOptions) string {
 	base := a.BaseScopes
 	if strings.TrimSpace(base) == "" {
-		base = "openid profile email"
+		base = config.DefaultBaseScopes
 	}
 	scopes := strings.Fields(base)
 	seen := make(map[string]bool, len(scopes)+2)
@@ -318,7 +296,7 @@ func (a *Authenticator) AuthorizationURLWithOptions(state, nonce string, opts Lo
 
 	audParam := a.AudienceParam
 	if audParam == "" {
-		audParam = "audience"
+		audParam = config.DefaultAudienceParam
 	}
 	if !opts.OmitAudience && a.Audience != "" && !strings.EqualFold(audParam, "none") {
 		params.Set(audParam, a.Audience)
@@ -331,6 +309,19 @@ func (a *Authenticator) AuthorizationURLWithOptions(state, nonce string, opts Lo
 	return u.String()
 }
 
+// tokenRequestForm builds the form fields shared by every token grant:
+// grant_type and client_id, plus client_secret for confidential clients.
+func (a *Authenticator) tokenRequestForm(grantType string) url.Values {
+	form := url.Values{
+		"grant_type": {grantType},
+		"client_id":  {a.ClientID},
+	}
+	if a.ClientSecret != "" {
+		form.Set("client_secret", a.ClientSecret)
+	}
+	return form
+}
+
 // ExchangeCode executes a standard RFC 6749 authorization_code token exchange
 // (with optional RFC 7636 PKCE code_verifier) against the discovered token_endpoint.
 func (a *Authenticator) ExchangeCode(ctx context.Context, code, codeVerifier string) (*TokenResponse, error) {
@@ -339,15 +330,9 @@ func (a *Authenticator) ExchangeCode(ctx context.Context, code, codeVerifier str
 		return nil, err
 	}
 
-	form := url.Values{
-		"grant_type":   {"authorization_code"},
-		"client_id":    {a.ClientID},
-		"code":         {code},
-		"redirect_uri": {a.CallbackURL},
-	}
-	if a.ClientSecret != "" {
-		form.Set("client_secret", a.ClientSecret)
-	}
+	form := a.tokenRequestForm("authorization_code")
+	form.Set("code", code)
+	form.Set("redirect_uri", a.CallbackURL)
 	if codeVerifier != "" {
 		form.Set("code_verifier", codeVerifier)
 	}
@@ -363,14 +348,8 @@ func (a *Authenticator) RefreshTokens(ctx context.Context, refreshToken, scope s
 		return nil, err
 	}
 
-	form := url.Values{
-		"grant_type":    {"refresh_token"},
-		"client_id":     {a.ClientID},
-		"refresh_token": {refreshToken},
-	}
-	if a.ClientSecret != "" {
-		form.Set("client_secret", a.ClientSecret)
-	}
+	form := a.tokenRequestForm("refresh_token")
+	form.Set("refresh_token", refreshToken)
 	if scope != "" {
 		form.Set("scope", scope)
 	}
@@ -469,14 +448,9 @@ func (a *Authenticator) ValidateIDToken(ctx context.Context, rawIDToken string) 
 		return nil, fmt.Errorf("invalid id_token signature: %s", res.Reason)
 	}
 
-	parts := strings.Split(rawIDToken, ".")
-	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	claims, err := parseIDTokenClaims(rawIDToken)
 	if err != nil {
-		return nil, fmt.Errorf("decode id_token payload: %w", err)
-	}
-	var claims map[string]any
-	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
-		return nil, fmt.Errorf("unmarshal id_token claims: %w", err)
+		return nil, err
 	}
 
 	iss, _ := claims["iss"].(string)
@@ -489,11 +463,30 @@ func (a *Authenticator) ValidateIDToken(ctx context.Context, rawIDToken string) 
 	}
 
 	if expFloat, ok := claims["exp"].(float64); ok {
+		// Allow one minute of clock skew between this host and the provider.
 		if time.Now().After(time.Unix(int64(expFloat), 0).Add(time.Minute)) {
 			return nil, errors.New("id_token is expired")
 		}
 	}
 
+	return claims, nil
+}
+
+// parseIDTokenClaims decodes the payload segment of a compact JWT. The
+// signature has already been checked by VerifyJWTSignature before this runs.
+func parseIDTokenClaims(rawIDToken string) (map[string]any, error) {
+	parts := strings.Split(rawIDToken, ".")
+	if len(parts) != 3 {
+		return nil, errors.New("id_token is not a 3-segment JWT")
+	}
+	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return nil, fmt.Errorf("decode id_token payload: %w", err)
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
+		return nil, fmt.Errorf("unmarshal id_token claims: %w", err)
+	}
 	return claims, nil
 }
 
