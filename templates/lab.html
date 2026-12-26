@@ -811,6 +811,7 @@
                 <a class="relogin-link warn" href="/login?pkce=1&omit_audience=1">Omit audience &#8594; opaque token</a>
                 <a class="relogin-link warn" href="/login?pkce=1&drop_scope=1">Drop {{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &#8594; 403</a>
                 <a class="relogin-link danger" href="/login?pkce=1&break_state=1">Break state &#8594; 400 CSRF</a>
+                <a class="relogin-link danger" href="/login?pkce=1&break_nonce=1">Break nonce &#8594; 400 replay</a>
               </div>
             </div>
           </section>
@@ -1296,6 +1297,9 @@
           }
           if (state.state_sent) {
             pkceRows.push("<tr><td>state parameter</td><td>" + escapeHtml(state.state_sent) + "</td></tr>");
+          }
+          if (state.nonce_sent) {
+            pkceRows.push("<tr><td>nonce (replay guard)</td><td>" + escapeHtml(state.nonce_sent) + "</td></tr>");
           }
 
           const pkceDetailsHTML =

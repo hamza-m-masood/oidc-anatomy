@@ -16,6 +16,7 @@ type LoginFlowOptions struct {
 	OfflineAccess bool `json:"offline_access"`
 	OmitAudience  bool `json:"omit_audience"`
 	DropAPIScope  bool `json:"drop_scope"`
+	BreakNonce    bool `json:"break_nonce"`
 	BreakState    bool `json:"break_state"`
 }
 
@@ -49,6 +50,7 @@ type SessionData struct {
 	CodeChallenge  string           `json:"code_challenge,omitempty"`
 	StateExpected  string           `json:"state_expected,omitempty"`
 	StateSent      string           `json:"state_sent,omitempty"`
+	NonceSent      string           `json:"nonce_sent,omitempty"`
 	Audience       string           `json:"audience,omitempty"`
 	RequestedScope string           `json:"requested_scope,omitempty"`
 }
@@ -58,6 +60,8 @@ type PendingFlow struct {
 	ID             string
 	StateExpected  string
 	StateSent      string
+	NonceExpected  string
+	NonceSent      string
 	CodeVerifier   string
 	CodeChallenge  string
 	Options        LoginFlowOptions

@@ -76,4 +76,3 @@ func main() {
 		log.Fatalf("API server error: %v", err)
 	}
 }
-

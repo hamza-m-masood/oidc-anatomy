@@ -114,7 +114,7 @@ func TestPKCEGenerationAndAuthorizationURL(t *testing.T) {
 	}
 
 	t.Run("PKCE + offline_access + audience", func(t *testing.T) {
-		raw := auth.AuthorizationURLWithOptions("state-1", LoginFlowOptions{
+		raw := auth.AuthorizationURLWithOptions("state-1", "nonce-1", LoginFlowOptions{
 			PKCE:          true,
 			OfflineAccess: true,
 		}, challenge)
@@ -128,6 +128,9 @@ func TestPKCEGenerationAndAuthorizationURL(t *testing.T) {
 		q := u.Query()
 		if q.Get("code_challenge") != challenge || q.Get("code_challenge_method") != "S256" {
 			t.Errorf("missing PKCE params: %v", q)
+		}
+		if q.Get("nonce") != "nonce-1" {
+			t.Errorf("expected nonce on the authorize URL, got %q", q.Get("nonce"))
 		}
 		if q.Get("audience") != "https://api.example.com" {
 			t.Errorf("expected audience, got %q", q.Get("audience"))
@@ -148,7 +151,7 @@ func TestPKCEGenerationAndAuthorizationURL(t *testing.T) {
 			RequiredScope: auth.RequiredScope,
 			Discovery:     auth.Discovery,
 		}
-		uRes, _ := url.Parse(authRes.AuthorizationURLWithOptions("s-res", LoginFlowOptions{}, ""))
+		uRes, _ := url.Parse(authRes.AuthorizationURLWithOptions("s-res", "", LoginFlowOptions{}, ""))
 		if uRes.Query().Get("resource") != "https://api.example.com" || uRes.Query().Get("audience") != "" {
 			t.Errorf("expected resource param instead of audience: %v", uRes.Query())
 		}
@@ -162,14 +165,14 @@ func TestPKCEGenerationAndAuthorizationURL(t *testing.T) {
 			RequiredScope: auth.RequiredScope,
 			Discovery:     auth.Discovery,
 		}
-		uNone, _ := url.Parse(authNone.AuthorizationURLWithOptions("s-none", LoginFlowOptions{}, ""))
+		uNone, _ := url.Parse(authNone.AuthorizationURLWithOptions("s-none", "", LoginFlowOptions{}, ""))
 		if uNone.Query().Get("audience") != "" || uNone.Query().Get("resource") != "" {
 			t.Errorf("expected no audience/resource param when AudienceParam=none: %v", uNone.Query())
 		}
 	})
 
 	t.Run("omit audience and drop required scope", func(t *testing.T) {
-		raw := auth.AuthorizationURLWithOptions("state-2", LoginFlowOptions{
+		raw := auth.AuthorizationURLWithOptions("state-2", "", LoginFlowOptions{
 			OmitAudience: true,
 			DropAPIScope: true,
 		}, "")
@@ -344,6 +347,117 @@ func TestLoginAndCallbackStateMismatch(t *testing.T) {
 	}
 }
 
+// TestLoginAndCallbackNonceMismatch proves the Part 7 replay guard: when
+// break_nonce=1 the client sends a tampered nonce, the provider echoes it
+// into the ID token, and /callback must reject the login with 400.
+func TestLoginAndCallbackNonceMismatch(t *testing.T) {
+	store = sessions.NewCookieStore([]byte("test-session-secret-32-bytes-long!"))
+	sessionVault = NewSessionVault()
+	var err error
+	templates, err = template.ParseGlob("templates/*.html")
+	if err != nil {
+		t.Fatalf("parse templates: %v", err)
+	}
+
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate rsa key: %v", err)
+	}
+	const keyID = "test-kid-1"
+	const clientID = "test-client-id"
+	var expectedNonce string
+
+	var oidcSrv *httptest.Server
+	oidcSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		issuer := oidcSrv.URL + "/realms/demo"
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/realms/demo/.well-known/openid-configuration":
+			_ = json.NewEncoder(w).Encode(OIDCDiscovery{
+				Issuer:                issuer,
+				AuthorizationEndpoint: issuer + "/protocol/openid-connect/auth",
+				TokenEndpoint:         issuer + "/protocol/openid-connect/token",
+				UserInfoEndpoint:      issuer + "/protocol/openid-connect/userinfo",
+				JWKSURI:               issuer + "/protocol/openid-connect/certs",
+				EndSessionEndpoint:    issuer + "/protocol/openid-connect/logout",
+			})
+		case "/realms/demo/protocol/openid-connect/certs":
+			_ = json.NewEncoder(w).Encode(JWKS{Keys: []JWK{rsaPublicToJWK(&rsaKey.PublicKey, keyID)}})
+		case "/realms/demo/protocol/openid-connect/token":
+			now := time.Now().Unix()
+			idClaims := map[string]any{
+				"iss": issuer,
+				"sub": "oidc|learner-1",
+				"aud": clientID,
+				"iat": now,
+				"exp": now + 3600,
+			}
+			if expectedNonce != "" {
+				idClaims["nonce"] = expectedNonce
+			}
+			idTok := signTestRS256JWT(t, rsaKey, keyID, idClaims)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": "opaque-access-token",
+				"id_token":     idTok,
+				"token_type":   "Bearer",
+				"expires_in":   3600,
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer oidcSrv.Close()
+
+	auth := &Authenticator{
+		IssuerURL:   oidcSrv.URL + "/realms/demo",
+		ClientID:    clientID,
+		HTTPClient:  oidcSrv.Client(),
+		CallbackURL: "http://localhost:3000/callback",
+		Discovery: &OIDCDiscovery{
+			Issuer:                oidcSrv.URL + "/realms/demo",
+			AuthorizationEndpoint: oidcSrv.URL + "/realms/demo/protocol/openid-connect/auth",
+			TokenEndpoint:         oidcSrv.URL + "/realms/demo/protocol/openid-connect/token",
+			UserInfoEndpoint:      oidcSrv.URL + "/realms/demo/protocol/openid-connect/userinfo",
+			JWKSURI:               oidcSrv.URL + "/realms/demo/protocol/openid-connect/certs",
+			EndSessionEndpoint:    oidcSrv.URL + "/realms/demo/protocol/openid-connect/logout",
+		},
+	}
+	mux := newServerMux(auth, traffic.NewTrafficRecorder(0))
+
+	// Step 1: /login?pkce=1&break_nonce=1 sends a tampered nonce.
+	loginRec := httptest.NewRecorder()
+	mux.ServeHTTP(loginRec, httptest.NewRequest(http.MethodGet, "/login?pkce=1&break_nonce=1", nil))
+	if loginRec.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("expected 307 from /login, got %d", loginRec.Code)
+	}
+	loc, err := url.Parse(loginRec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse Location: %v", err)
+	}
+	sentNonce := loc.Query().Get("nonce")
+	if !strings.HasPrefix(sentNonce, "tampered-") {
+		t.Fatalf("expected tampered nonce in /authorize URL, got %q", sentNonce)
+	}
+	expectedNonce = sentNonce // the provider faithfully echoes what it was sent
+	state := loc.Query().Get("state")
+
+	// Step 2: the provider would accept this login, but /callback must reject
+	// the ID token because its nonce does not match the client's expectation.
+	cbReq := httptest.NewRequest(http.MethodGet, "/callback?code=auth-code-n&state="+url.QueryEscape(state), nil)
+	for _, c := range loginRec.Result().Cookies() {
+		cbReq.AddCookie(c)
+	}
+	cbRec := httptest.NewRecorder()
+	mux.ServeHTTP(cbRec, cbReq)
+	if cbRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on nonce mismatch, got %d", cbRec.Code)
+	}
+	body := cbRec.Body.String()
+	if !strings.Contains(body, "nonce_mismatch") || !strings.Contains(body, "Nonce Mismatch") {
+		t.Errorf("expected nonce mismatch error page, got: %s", body[:min(len(body), 400)])
+	}
+}
+
 func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 	store = sessions.NewCookieStore([]byte("test-session-secret-32-bytes-long!"))
 	sessionVault = NewSessionVault()
@@ -362,6 +476,7 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 	const audience = "https://api.example.com"
 
 	var expectedChallenge string
+	var expectedNonce string
 	usedCodes := map[string]bool{}
 	refreshCounter := 0
 
@@ -403,7 +518,7 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 				}
 				usedCodes[code] = true
 
-				idTok := signTestRS256JWT(t, rsaKey, keyID, map[string]any{
+				idClaims := map[string]any{
 					"iss":                issuer,
 					"sub":                "oidc|learner-1",
 					"aud":                clientID,
@@ -412,7 +527,11 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 					"name":               "Ada Lovelace",
 					"preferred_username": "ada",
 					"email":              "ada@example.com",
-				})
+				}
+				if expectedNonce != "" {
+					idClaims["nonce"] = expectedNonce
+				}
+				idTok := signTestRS256JWT(t, rsaKey, keyID, idClaims)
 				accessTok := signTestRS256JWT(t, rsaKey, keyID, map[string]any{
 					"iss":   issuer,
 					"sub":   "oidc|learner-1",
@@ -513,6 +632,10 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 	expectedChallenge = authURL.Query().Get("code_challenge")
 	if expectedChallenge == "" {
 		t.Fatalf("expected non-empty code_challenge on PKCE login")
+	}
+	expectedNonce = authURL.Query().Get("nonce")
+	if expectedNonce == "" {
+		t.Fatalf("expected non-empty nonce on login redirect (Part 7 replay guard)")
 	}
 
 	cookies := loginRec.Result().Cookies()
@@ -723,7 +846,7 @@ func TestRenderAllLearningTemplates(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("render home.html: %v", err)
 	}
-	for _, want := range []string{"flow-url-preview", "data-param=\"pkce\"", "data-param=\"offline_access\"", "data-param=\"break_state\""} {
+	for _, want := range []string{"flow-url-preview", "data-param=\"pkce\"", "data-param=\"offline_access\"", "data-param=\"break_state\"", "data-param=\"break_nonce\""} {
 		if !strings.Contains(homeBuf.String(), want) {
 			t.Errorf("home.html missing %q", want)
 		}

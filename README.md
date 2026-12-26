@@ -86,9 +86,9 @@ streams into the observer live while you click through the login flow.
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/` | `GET` | Login Flow Options bar (`pkce`, `offline_access`, `omit_audience`, `drop_scope`, `break_state`) |
+| `/` | `GET` | Login Flow Options bar (`pkce`, `offline_access`, `omit_audience`, `drop_scope`, `break_state`, `break_nonce`) |
 | `/login` | `GET` | Starts Authorization Code flow against the discovered `authorization_endpoint` |
-| `/callback` | `GET` | Verifies `state`, exchanges `code` (with PKCE `code_verifier` when enabled), cryptographically validates `id_token` via discovered JWKS, and loads profile via `userinfo_endpoint` (or ID token claims) |
+| `/callback` | `GET` | Verifies `state`, exchanges `code` (with PKCE `code_verifier` when enabled), cryptographically validates `id_token` via discovered JWKS, checks the `nonce` claim against the value sent on `/authorize` (replay guard), and loads profile via `userinfo_endpoint` (or ID token claims) |
 | `/user` | `GET` | Authenticated **profile page** — "Hello, \<name\>" rendered from the verified session claims, with links to the lab and the Traffic Observer |
 | `/lab` | `GET` | Authenticated **API & Attack Lab** and **Session & Tokens** workspace |
 | `/call-api` | `POST` | Server-side proxy to `:8080` (`?target=public\|private\|private-scoped\|private-no-token\|private-tampered`) |
