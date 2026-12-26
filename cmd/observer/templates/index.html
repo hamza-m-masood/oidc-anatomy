@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>oidc-anatomy — Traffic Observer</title>
+    <style>
+      .obs-topbar {
+        background: #ffffff;
+        border-bottom: 1px solid #e2e0d8;
+      }
+      .obs-topbar-inner {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 0.72rem 1.5rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      .obs-brand {
+        display: flex;
+        align-items: baseline;
+        gap: 0.55rem;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.88rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #1c1b18;
+      }
+      .obs-brand span {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: #838076;
+      }
+      .obs-watching {
+        font-size: 0.78rem;
+        color: #57554d;
+      }
+      .obs-watching code {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        background: #efeee9;
+        padding: 0.12rem 0.4rem;
+        border-radius: 4px;
+      }
+      .obs-watching a {
+        color: #1c1b18;
+      }
+      .obs-main {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 1rem 1.5rem 3rem;
+      }
+    </style>
+    {{template "traffic_inspector_styles"}}
+  </head>
+  <body>
+    <header class="obs-topbar">
+      <div class="obs-topbar-inner">
+        <div class="obs-brand">oidc-anatomy <span>Traffic Observer</span></div>
+        <div class="obs-watching">
+          watching the OAuth client at
+          <code
+            ><a href="{{.client_base_url}}" target="_blank" rel="noopener"
+              >{{.client_base_url}}</a
+            ></code
+          >
+          — keep it open in another tab
+        </div>
+      </div>
+    </header>
+    <main class="obs-main">
+      {{template "traffic_inspector_panel"}}
+    </main>
+    {{template "traffic_inspector_script"}}
+  </body>
+</html>

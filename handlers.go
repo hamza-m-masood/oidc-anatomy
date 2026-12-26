@@ -1,6 +1,8 @@
 package main
 
 import (
+	"myapp/internal/traffic"
+
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/gob"
@@ -148,12 +150,12 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 
 		if oauthErr := r.URL.Query().Get("error"); oauthErr != "" {
 			renderCallbackError(w, http.StatusBadRequest, callbackErrorData{
-				StatusCode:  http.StatusBadRequest,
-				ErrorCode:   oauthErr,
-				Title:       "Authorization Server Returned an Error",
-				Message:     r.URL.Query().Get("error_description"),
-				Hint:        "Inspect the frontchannel /callback query parameters in the Traffic Inspector below.",
-				ReturnPath:  callbackReturnPath(session),
+				StatusCode: http.StatusBadRequest,
+				ErrorCode:  oauthErr,
+				Title:      "Authorization Server Returned an Error",
+				Message:    r.URL.Query().Get("error_description"),
+				Hint:       "Inspect the frontchannel /callback query parameters in the Traffic Inspector below.",
+				ReturnPath: callbackReturnPath(session),
 			})
 			return
 		}
@@ -542,7 +544,7 @@ func writeProxyJSON(w http.ResponseWriter, status int, payload any) {
 
 // SessionTokensHandler returns the authenticated session's tokens and login flow
 // metadata for the Session & Token Inspector UI.
-func SessionTokensHandler(auth *Authenticator, traffic *TrafficRecorder) http.HandlerFunc {
+func SessionTokensHandler(auth *Authenticator, rec *traffic.TrafficRecorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet {
@@ -584,7 +586,7 @@ func SessionTokensHandler(auth *Authenticator, traffic *TrafficRecorder) http.Ha
 			jwksURI = auth.JWKSURI()
 		}
 
-		_, jwksEntryID := FindCapturedJWKS(traffic, jwksURI)
+		_, jwksEntryID := FindCapturedJWKS(rec, jwksURI)
 
 		writeProxyJSON(w, http.StatusOK, map[string]any{
 			"session":        sd,
@@ -758,7 +760,7 @@ func ReplayAuthCodeHandler(auth *Authenticator) http.HandlerFunc {
 
 // VerifyJWTHandler cryptographically verifies a JWT signature against the JWKS
 // captured in the TrafficRecorder (or fetches the discovered jwks_uri on demand).
-func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.HandlerFunc {
+func VerifyJWTHandler(auth *Authenticator, rec *traffic.TrafficRecorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -799,7 +801,7 @@ func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.Handle
 		if auth != nil {
 			jwksURI = auth.JWKSURI()
 		}
-		jwks, entryID := FindCapturedJWKS(traffic, jwksURI)
+		jwks, entryID := FindCapturedJWKS(rec, jwksURI)
 		if jwks == nil && auth != nil {
 			fetched, err := auth.FetchJWKS(r.Context())
 			if err != nil {
@@ -810,7 +812,7 @@ func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.Handle
 				return
 			}
 			jwks = fetched
-			if _, freshID := FindCapturedJWKS(traffic, auth.JWKSURI()); freshID > 0 {
+			if _, freshID := FindCapturedJWKS(rec, auth.JWKSURI()); freshID > 0 {
 				entryID = freshID
 			}
 		}

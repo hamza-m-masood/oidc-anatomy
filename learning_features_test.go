@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/gorilla/sessions"
+
+	"myapp/internal/traffic"
 )
 
 func signTestRS256JWT(t *testing.T, priv *rsa.PrivateKey, kid string, claims map[string]any) string {
@@ -467,7 +469,7 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 	}))
 	defer oidcSrv.Close()
 
-	recorder := NewTrafficRecorder(50)
+	recorder := traffic.NewTrafficRecorder(50)
 	recordedClient := &http.Client{
 		Transport: recorder.WrapBackchannel(oidcSrv.Client().Transport, "Client → OIDC Provider"),
 	}
@@ -753,9 +755,16 @@ func TestRenderAllLearningTemplates(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("render callback_error.html: %v", err)
 	}
-	for _, want := range []string{"Expected state (session)", "expected-abc", "tampered-xyz", "traffic-inspector"} {
+	for _, want := range []string{"Expected state (session)", "expected-abc", "tampered-xyz"} {
 		if !strings.Contains(errBuf.String(), want) {
 			t.Errorf("callback_error.html missing %q", want)
+		}
+	}
+	// The Traffic Inspector now lives on the standalone observer (:4000),
+	// so client pages must no longer embed it.
+	for _, page := range []string{homeBuf.String(), userBuf.String(), errBuf.String()} {
+		if strings.Contains(page, "traffic-inspector") {
+			t.Errorf("client page still embeds the traffic inspector")
 		}
 	}
 }

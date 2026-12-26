@@ -571,7 +571,6 @@
         line-height: 1.45;
       }
     </style>
-    {{template "traffic_inspector_styles"}}
   </head>
   <body>
     <header class="topbar">
@@ -674,7 +673,6 @@
         </div>
       </section>
 
-      {{template "traffic_inspector_panel"}}
     </main>
 
     <script>
@@ -840,7 +838,6 @@
             } catch (err) {
               setStatus(500, "Error", String(err), true);
             } finally {
-              if (window.refreshTrafficInspector) window.refreshTrafficInspector(true);
             }
           });
         });
@@ -869,7 +866,6 @@
             setStatus(500, "Error", String(err), true);
           } finally {
             if (refreshBtn) refreshBtn.disabled = false;
-            if (window.refreshTrafficInspector) window.refreshTrafficInspector(true);
           }
         }
 
@@ -895,7 +891,6 @@
               setStatus(500, "Error", String(err), true);
             } finally {
               replayBtn.disabled = false;
-              if (window.refreshTrafficInspector) window.refreshTrafficInspector(true);
             }
           });
         }
@@ -1217,7 +1212,6 @@
                 const data = await res.json();
                 slot.innerHTML = renderVerifyBoxHTML(data);
                 bindJwksJumpButtons(slot);
-                if (window.refreshTrafficInspector) window.refreshTrafficInspector(true);
               } catch (err) {
                 slot.innerHTML =
                   '<div class="tok-verify-box err"><strong>Error</strong><div>' +
@@ -1285,6 +1279,5 @@
         loadSessionTokens();
       })();
     </script>
-    {{template "traffic_inspector_script"}}
   </body>
 </html>

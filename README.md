@@ -25,6 +25,9 @@ Browser ──► Web Client (:3000) ──► Any OIDC Provider (via /.well-kno
                  │  Discovers jwks_uri via <OIDC_ISSUER_URL>/.well-known/openid-configuration
                  ▼
             Validates RS*/ES*/PS*/EdDSA signature, iss, aud, exp, and scope/scp/permissions
+
+Web Client (:3000) ──forwards captured exchanges──► Traffic Observer (:4000, cmd/observer)
+                 open http://localhost:4000 in a second tab to watch the live flow
 ```
 
 Notice that the Resource Server (`cmd/api`) **only** needs `OIDC_ISSUER_URL` and `OIDC_AUDIENCE`. It never needs `OIDC_CLIENT_SECRET` or `SESSION_SECRET`—it discovers public signing keys dynamically via OIDC Discovery and verifies access tokens cryptographically.
@@ -46,6 +49,9 @@ Copy `.env.example` to `.env` and configure your OIDC provider:
 | `OIDC_JWT_ALGORITHMS` | No | Comma-separated JWT algorithms allowed by `:8080` (default: `RS256,RS384,RS512,ES256,ES384,ES512,PS256,EdDSA`) |
 | `SESSION_SECRET` | Web Client | Secret key for signing the `HttpOnly` session cookie |
 | `API_REQUIRED_SCOPE` | No | Scope/permission enforced by `/api/private-scoped` (default `read:messages`) |
+| `OBSERVER_URL` | No | Web Client: forward captured traffic to the Traffic Observer (default `http://localhost:4000`; empty disables) |
+| `OBSERVER_ADDR` | Observer | Bind address for the Traffic Observer (default `127.0.0.1:4000`) |
+| `CLIENT_BASE_URL` | Observer | Where the observer finds the web client for its `/jwt/verify` proxy (default `http://localhost:3000`) |
 
 > **Backward compatibility:** Existing `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, and `AUTH0_CALLBACK_URL` environment variables continue to work automatically as fallbacks.
 
@@ -59,7 +65,7 @@ Copy `.env.example` to `.env` and configure your OIDC provider:
 
 ## Running the Demo
 
-Start both servers in separate terminals:
+Start the three servers in separate terminals:
 
 ```bash
 # Terminal 1 — Protected Resource API (http://localhost:8080)
@@ -67,7 +73,14 @@ go run ./cmd/api
 
 # Terminal 2 — OIDC Web Client (http://localhost:3000)
 go run .
+
+# Terminal 3 — Traffic Observer (http://localhost:4000)
+go run ./cmd/observer
 ```
+
+Then open the **client** at http://localhost:3000 in one tab and the **Traffic
+Observer** at http://localhost:4000 in another: every OAuth hop the client makes
+streams into the observer live while you click through the login flow.
 
 ## Web Client Routes (`:3000`)
 
@@ -131,14 +144,15 @@ curl -i -H "Authorization: Bearer <ACCESS_TOKEN>" http://localhost:8080/api/priv
 - **Session & Tokens Inspector (`/user`)**: Side-by-side comparison of **ID Token**, **Access Token**, and **Refresh Token** with live expiry countdowns, active PKCE/flow parameters, decoded claims, and **Verify vs. JWKS** cryptographic signature checks (`RS256`/`RS384`/`RS512`/`ES256`/`ES384`/`ES512`) linked directly to the captured JWKS entry.
 - **Token Lifecycle & Attack Lab (`/user`)**: Trigger `POST /oauth/refresh` (with refresh-token rotation history) and `POST /oauth/replay-code` (replays the already-redeemed authorization code to observe `invalid_grant`).
 
-### 4. Built-in OAuth HTTP Traffic Inspector (`/` and `/user`)
+### 4. OAuth HTTP Traffic Observer (`http://localhost:4000`)
 
-`/`, `/user`, and `/callback` error pages include a live **OAuth HTTP Traffic Inspector** panel so you can inspect the client's HTTP traffic directly in the browser without running `mitmproxy`.
+The **Traffic Observer** (`cmd/observer`) is a standalone server that watches the client without participating in the flow — like `mitmproxy`, but purpose-built for this lab. The client forwards every captured exchange to the observer's ingest endpoint (`POST /internal/entries`) and keeps no traffic UI of its own, so its pages stay plain OAuth pages.
 
 - **Backchannel (Blue — Server ↔ Server)**: Captures outgoing HTTP requests from the Go web client to the OIDC provider (`/.well-known/openid-configuration`, token endpoint, JWKS URI, userinfo endpoint) and the Resource Server API (`/api/*`), along with their incoming responses.
 - **Frontchannel (Ochre — Browser ↔ Client)**: Captures browser-mediated OAuth hops hitting the Go client (`/login`, `/callback`, `/logout`), including query parameters, cookies, and `Location` redirects.
 - Includes live SSE updates (`GET /traffic/stream`), `All` / `Backchannel` / `Frontchannel` filters, parsed form/query/redirect tables, and collapsible decoded JWT inspection with one-click JWKS signature verification.
-- **Local development only**: The inspector intentionally displays full unredacted headers, cookies, secrets, and tokens for educational debugging. Do not expose `/traffic`, `/traffic/stream`, or `/session/tokens` in production.
+- The observer's **Verify JWT** button is proxied back into the client (`CLIENT_BASE_URL` + `/jwt/verify`), so signature verification — and any JWKS fetch it triggers — happens inside the client and shows up in the traffic you are watching.
+- **Local development only**: the observer intentionally displays full unredacted headers, cookies, secrets, and tokens for educational debugging. Do not expose `/traffic`, `/traffic/stream`, `/internal/entries`, or `/session/tokens` in production.
 
 ### 5. MITM Token-Tampering Demo (`modify_token.py`)
 
