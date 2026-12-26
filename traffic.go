@@ -40,7 +40,7 @@ type TrafficEntry struct {
 	RequestHeaders  map[string][]string `json:"request_headers"`
 	RequestBody     string              `json:"request_body,omitempty"`
 	RequestTrunc    bool                `json:"request_truncated,omitempty"`
-	StatusCode      int                `json:"status_code"`
+	StatusCode      int                 `json:"status_code"`
 	StatusText      string              `json:"status_text,omitempty"`
 	ResponseHeaders map[string][]string `json:"response_headers"`
 	ResponseBody    string              `json:"response_body,omitempty"`
@@ -321,7 +321,7 @@ func TrafficHandler(recorder *TrafficRecorder) http.HandlerFunc {
 		default:
 			writeProxyJSON(w, http.StatusMethodNotAllowed, map[string]string{
 				"error":   "method_not_allowed",
-				"message": "Use GET or DELETE /traffic",
+			"message": "Use GET or DELETE /traffic",
 			})
 		}
 	}
@@ -356,7 +356,7 @@ func TrafficStreamHandler(recorder *TrafficRecorder) http.HandlerFunc {
 				"entries": recorder.List(),
 			})
 			if err != nil {
-					return false
+				return false
 			}
 			if _, err := fmt.Fprintf(w, "event: snapshot\ndata: %s\n\n", payload); err != nil {
 				return false
@@ -377,14 +377,14 @@ func TrafficStreamHandler(recorder *TrafficRecorder) http.HandlerFunc {
 			case <-r.Context().Done():
 				return
 			case _, open := <-updates:
-					if !open || !sendSnapshot() {
-						return
-					}
+				if !open || !sendSnapshot() {
+					return
+				}
 			case <-keepalive.C:
-					if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
-						return
-					}
-					flusher.Flush()
+				if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+					return
+				}
+				flusher.Flush()
 			}
 		}
 	}
@@ -392,7 +392,7 @@ func TrafficStreamHandler(recorder *TrafficRecorder) http.HandlerFunc {
 
 type restoredReadCloser struct {
 	io.Reader
-	closer io.ReadCloser
+	closer io.Closer
 }
 
 func (r *restoredReadCloser) Close() error {
@@ -408,7 +408,7 @@ func readAndRestoreBody(rc io.ReadCloser, maxBytes int64) (string, bool, io.Read
 
 	buf, err := io.ReadAll(io.LimitReader(rc, maxBytes+1))
 	if err != nil {
-		return "", false, nil, err
+		return "", false, rc, err
 	}
 
 	if int64(len(buf)) > maxBytes {
@@ -483,8 +483,8 @@ func cloneHeadersWithHost(h http.Header, host string) map[string][]string {
 	out := cloneHeaders(h)
 	if host != "" {
 		if _, exists := out["Host"]; !exists {
-			out["Host"] = []string{host}
-		}
+				out["Host"] = []string{host}
+			}
 	}
 	return out
 }
