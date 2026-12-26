@@ -28,6 +28,10 @@
     --ti-ink: #1c1b18;
     --ti-ink-2: #57554d;
     --ti-ink-3: #838076;
+    --ti-flow-browser: #b45309;  --ti-flow-browser-soft: #fef6e7;  --ti-flow-browser-border: #f3d299;
+    --ti-flow-oidc: #1d4ed8;     --ti-flow-oidc-soft: #eef4ff;     --ti-flow-oidc-border: #c3d6fd;
+    --ti-flow-api: #15803d;      --ti-flow-api-soft: #ecfdf3;      --ti-flow-api-border: #bbf7d0;
+    --ti-flow-resource: #6d28d9; --ti-flow-resource-soft: #f5f3ff;  --ti-flow-resource-border: #ddd6fe;
     --ti-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
     width: 100%;
@@ -383,8 +387,31 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
+    flex-wrap: wrap;
     min-width: 0;
   }
+
+  /* Initiator chip: WHO sent this call - the browser, the client calling
+     the IdP, the client calling the protected resource, or the resource
+     fetching the IdP's keys. Color-coded so the list is scannable. */
+  .ti-flow-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.44rem;
+    border-radius: 4px;
+    font-family: var(--ti-mono);
+    font-size: 0.62rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ti-flow-chip.browser  { background: var(--ti-flow-browser-soft);  color: var(--ti-flow-browser);  border: 1px solid var(--ti-flow-browser-border); }
+  .ti-flow-chip.oidc     { background: var(--ti-flow-oidc-soft);     color: var(--ti-flow-oidc);     border: 1px solid var(--ti-flow-oidc-border); }
+  .ti-flow-chip.api      { background: var(--ti-flow-api-soft);      color: var(--ti-flow-api);      border: 1px solid var(--ti-flow-api-border); }
+  .ti-flow-chip.resource { background: var(--ti-flow-resource-soft); color: var(--ti-flow-resource); border: 1px solid var(--ti-flow-resource-border); }
 
   .ti-item-top-right {
     display: flex;
@@ -550,6 +577,11 @@
     border: 1px solid var(--ti-line);
     color: var(--ti-ink-2);
   }
+
+  .ti-flow-diagram.browser  { background: var(--ti-flow-browser-soft);  border-color: var(--ti-flow-browser-border);  color: var(--ti-flow-browser); }
+  .ti-flow-diagram.oidc     { background: var(--ti-flow-oidc-soft);     border-color: var(--ti-flow-oidc-border);     color: var(--ti-flow-oidc); }
+  .ti-flow-diagram.api      { background: var(--ti-flow-api-soft);      border-color: var(--ti-flow-api-border);      color: var(--ti-flow-api); }
+  .ti-flow-diagram.resource { background: var(--ti-flow-resource-soft); border-color: var(--ti-flow-resource-border); color: var(--ti-flow-resource); }
 
   .ti-hero-meta {
     display: flex;
@@ -1053,6 +1085,10 @@
       --ti-ink: #ece7dc;
       --ti-ink-2: #a49c8d;
       --ti-ink-3: #7d7669;
+      --ti-flow-browser: #e0a35c;  --ti-flow-browser-soft: #332711;  --ti-flow-browser-border: #6e5a24;
+      --ti-flow-oidc: #86b1f5;     --ti-flow-oidc-soft: #14233d;     --ti-flow-oidc-border: #2b4a77;
+      --ti-flow-api: #5fd397;      --ti-flow-api-soft: #0e2a1c;      --ti-flow-api-border: #1f5c3a;
+      --ti-flow-resource: #b7a6f4; --ti-flow-resource-soft: #2a2440;  --ti-flow-resource-border: #4a3b70;
     }
 </style>
 {{end}}
@@ -1608,6 +1644,21 @@
       countFrontEl.textContent = String(front);
     }
 
+    // Which component initiated the exchange? Maps the flow label to a
+    // color kind: browser (ochre), client->IdP (blue), client->resource
+    // (green), resource->IdP (purple).
+    function flowKind(flow) {
+      if (!flow) return "";
+      if (flow.indexOf("Resource →") === 0) return "resource";
+      if (flow.indexOf("Client → Resource") === 0) return "api";
+      if (flow.indexOf("Client → OIDC") === 0 || flow.indexOf("Component →") === 0) return "oidc";
+      if (flow.indexOf("Browser") === 0) return "browser";
+      return "";
+    }
+    function flowChipText(flow) {
+      return String(flow || "").replace(" (mitmproxy)", "");
+    }
+
     function renderList() {
       const items = filteredEntries();
       if (items.length === 0) {
@@ -1657,6 +1708,9 @@
           " " +
           chLabel +
           "</span>" +
+          (entry.flow
+            ? '<span class="ti-flow-chip ' + flowKind(entry.flow) + '" title="' + escapeHtml(entry.flow) + '">' + escapeHtml(flowChipText(entry.flow)) + "</span>"
+            : "") +
           "</div>" +
           '<div class="ti-item-top-right">' +
           '<span class="' +
@@ -1683,7 +1737,7 @@
           "</div>" +
           '<div class="ti-item-bottom">' +
           '<span class="ti-item-summary">' +
-          escapeHtml((entry.summary || entry.host || "") + " · " + (entry.flow || "")) +
+          escapeHtml(entry.summary || entry.host || "") +
           "</span>" +
           '<span class="ti-item-seq">#' +
           escapeHtml(entry.id) +
@@ -1891,6 +1945,8 @@
         "</span>" +
         '<span class="ti-flow-diagram ' +
         chClass +
+        " " +
+        flowKind(entry.flow) +
         '">' +
         escapeHtml(entry.flow) +
         "</span>" +

@@ -40,7 +40,7 @@ func main() {
 	// UI (go run ./cmd/observer). Disabled when OBSERVER_URL is unset.
 	observerURL := strings.TrimRight(strings.TrimSpace(os.Getenv("OBSERVER_URL")), "/")
 	if observerURL != "" {
-		forwarder := traffic.NewForwarder(recorder, observerURL, nil)
+		forwarder := traffic.NewForwarderWithSource(recorder, observerURL, nil, "client")
 		go forwarder.Run(context.Background())
 		log.Printf("Forwarding captured traffic to the Traffic Observer at %s", observerURL)
 	} else {

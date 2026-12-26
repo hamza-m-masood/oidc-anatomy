@@ -137,6 +137,7 @@ def make_entry(entry_id, method, url, host, path, request_headers, request_body,
     return {
         "id": entry_id,
         "channel": channel,
+        "source": "mitmproxy",
         "flow": flow_label(channel),
         "summary": describe_exchange(channel, path, req_text),
         "started_at": rfc3339(started_at),

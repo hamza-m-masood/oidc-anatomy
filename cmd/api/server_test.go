@@ -412,3 +412,21 @@ func TestOIDCDiscoveryMultiAlgorithmJWKS(t *testing.T) {
 		t.Fatalf("expected 200 for discovered ES256 token, got %d: %s", w2.Code, w2.Body.String())
 	}
 }
+
+func TestNewJWTMiddlewareWithAlgorithmsAndClient(t *testing.T) {
+	// Constructing the middleware must not dial the issuer: discovery and
+	// JWKS are fetched lazily on first validation, through the supplied
+	// client (which the observer wiring replaces with a recording client).
+	mw, err := NewJWTMiddlewareWithAlgorithmsAndClient(
+		"http://localhost:9/",
+		"https://api.example.com",
+		defaultAsymmetricAlgorithms,
+		&http.Client{Timeout: time.Second},
+	)
+	if err != nil {
+		t.Fatalf("expected middleware construction to succeed offline, got: %v", err)
+	}
+	if mw == nil {
+		t.Fatal("expected non-nil middleware")
+	}
+}

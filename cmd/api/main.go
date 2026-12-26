@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -8,6 +9,8 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+
+	"myapp/internal/traffic"
 )
 
 func envOrFallback(primary, fallback string) string {
@@ -50,7 +53,21 @@ func main() {
 	}
 	corsOrigin := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGIN"))
 
-	mw, err := NewJWTMiddlewareWithAlgorithms(issuerURL, audience, parseAlgorithms(algorithms))
+	// The protected resource fetches OIDC discovery + JWKS from the issuer to
+	// validate access tokens. When OBSERVER_URL is set, those calls go
+	// through a recording HTTP client and are forwarded to the Traffic
+	// Observer - the only calls this server makes that are worth watching,
+	// and the proof that client and resource fetch the SAME JWKS.
+	oidcHTTPClient := &http.Client{Timeout: 15 * time.Second}
+	if observerURL := strings.TrimRight(strings.TrimSpace(os.Getenv("OBSERVER_URL")), "/"); observerURL != "" {
+		recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
+		oidcHTTPClient = recorder.BackchannelClient("Resource → OIDC Provider", 15*time.Second)
+		forwarder := traffic.NewForwarderWithSource(recorder, observerURL, nil, "resource")
+		go forwarder.Run(context.Background())
+		log.Printf("Forwarding the resource's OIDC calls to the Traffic Observer at %s", observerURL)
+	}
+
+	mw, err := NewJWTMiddlewareWithAlgorithmsAndClient(issuerURL, audience, parseAlgorithms(algorithms), oidcHTTPClient)
 	if err != nil {
 		log.Fatalf("Failed to initialize JWT middleware: %v", err)
 	}
