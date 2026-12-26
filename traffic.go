@@ -321,7 +321,7 @@ func TrafficHandler(recorder *TrafficRecorder) http.HandlerFunc {
 		default:
 			writeProxyJSON(w, http.StatusMethodNotAllowed, map[string]string{
 				"error":   "method_not_allowed",
-			"message": "Use GET or DELETE /traffic",
+				"message": "Use GET or DELETE /traffic",
 			})
 		}
 	}
@@ -483,8 +483,8 @@ func cloneHeadersWithHost(h http.Header, host string) map[string][]string {
 	out := cloneHeaders(h)
 	if host != "" {
 		if _, exists := out["Host"]; !exists {
-				out["Host"] = []string{host}
-			}
+			out["Host"] = []string{host}
+		}
 	}
 	return out
 }
