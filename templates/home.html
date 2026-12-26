@@ -14,11 +14,9 @@
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#129414;</text></svg>"
-    />
-    <title>oidc-anatomy</title>
+    <meta name="oidc-provider" content="{{.provider_host}}" />
+    <link rel="icon" href="/assets/oidc-gopher.png" />
+    <title>OIDC Anatomy</title>
     <style>
       /* Design tokens: light (warm paper) and dark (warm night), switched by
          <html data-theme>, set before first paint by the theme script. */
@@ -32,24 +30,16 @@
         --inlay: #efeee9;
         --line: #e2e0d8;
         --line-2: #eceae3;
-        --line-3: #d6d3c9;
         --line-4: #cbc8be;
         --line-5: #a8a497;
         --ink: #1c1b18;
         --ink-hover: #33312b;
         --ink-2: #57554d;
-        --ink-3: #3f3d37;
         --muted: #716e66;
-        --muted-2: #838076;
-        --ok-bg: #ecfdf3; --ok-line: #bbf7d0; --ok-ink: #15803d; --ok-ink-strong: #14532d;
-        --err-bg: #fef2f2; --err-line: #fecaca; --err-line-soft: #fca5a5;
-        --err-ink: #b91c1c; --err-ink-strong: #991b1b;
-        --warn-bg: #fefce8; --warn-line: #f3d98b; --warn-ink: #a16207; --warn-ink-strong: #854d0e;
         --front-accent: #b45309;
-        --info-bg: #eff6ff; --info-line: #bfdbfe; --info-ink: #1d4ed8;
-        --accent: #6f5cc4; --accent-2: #6d28d9;
+        --err-ink: #b91c1c;
+        --accent: #6f5cc4;
         --hero-glow: rgba(111, 92, 196, 0.10);
-        --hero-ring: rgba(111, 92, 196, 0.18);
         --shadow-card: rgba(28, 27, 24, 0.16);
       }
       :root[data-theme="dark"] {
@@ -62,24 +52,16 @@
         --inlay: #292521;
         --line: #35302a;
         --line-2: #2c2823;
-        --line-3: #403a33;
         --line-4: #4a443c;
         --line-5: #5c554b;
         --ink: #ece7dc;
         --ink-hover: #d9d2c4;
         --ink-2: #a49c8d;
-        --ink-3: #b9b1a2;
         --muted: #a39c8e;
-        --muted-2: #8d8678;
-        --ok-bg: #0e2a1c; --ok-line: #1f5c3a; --ok-ink: #5fd397; --ok-ink-strong: #7fe3ac;
-        --err-bg: #331414; --err-line: #6b2727; --err-line-soft: #8c3d3d;
-        --err-ink: #f08c8c; --err-ink-strong: #f3b0b0;
-        --warn-bg: #332711; --warn-line: #6e5a24; --warn-ink: #e3b858; --warn-ink-strong: #e8c77e;
         --front-accent: #e0a35c;
-        --info-bg: #14233d; --info-line: #2b4a77; --info-ink: #86b1f5;
-        --accent: #9b8ae8; --accent-2: #b7a6f4;
+        --err-ink: #f08c8c;
+        --accent: #9b8ae8;
         --hero-glow: rgba(155, 138, 232, 0.13);
-        --hero-ring: rgba(155, 138, 232, 0.22);
         --shadow-card: rgba(0, 0, 0, 0.45);
       }
       .theme-toggle {
@@ -99,24 +81,22 @@
         background: var(--surface-3);
         border-color: var(--line-5);
       }
-
       * {
         margin: 0;
         padding: 0;
         box-sizing: border-box;
       }
-      html {
-        scroll-behavior: smooth;
-      }
       body {
         font-family:
           -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
         background:
-          radial-gradient(900px 460px at 50% -160px, var(--hero-glow), transparent 72%),
+          radial-gradient(760px 420px at 50% 8%, var(--hero-glow), transparent 70%),
           var(--bg);
         color: var(--ink);
         min-height: 100vh;
         -webkit-font-smoothing: antialiased;
+        display: flex;
+        flex-direction: column;
       }
       a:focus-visible,
       button:focus-visible,
@@ -124,60 +104,58 @@
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
-      .mono {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-      }
-
-      /* ---------- top bar ---------- */
-      .topbar {
-        background: var(--surface);
-        border-bottom: 1px solid var(--line);
-      }
-      .topbar-inner {
-        max-width: 1160px;
+      .page-top {
+        width: 100%;
+        max-width: 960px;
         margin: 0 auto;
-        padding: 0.45rem 1.5rem;
-        min-height: 52px;
+        padding: 1rem 1.5rem 0;
         display: flex;
-        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .landing {
+        width: 100%;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 0.5rem 1.5rem 3rem;
+        display: flex;
+        flex-direction: column;
         align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem 1rem;
+        gap: 1.9rem;
+        flex: 1;
       }
-      .app-wordmark {
+      .hero {
         display: flex;
-        align-items: baseline;
-        gap: 0.55rem;
-        min-width: 0;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 1rem;
+        padding-top: 0.75rem;
       }
-      .app-wordmark strong {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.88rem;
-        font-weight: 700;
+      .mascot {
+        width: clamp(190px, 26vw, 270px);
+        height: auto;
+        display: block;
+        filter: drop-shadow(0 22px 28px var(--shadow-card));
+      }
+      .hero h1 {
+        font-size: clamp(2.2rem, 5vw, 3.3rem);
+        line-height: 1.05;
+        letter-spacing: -0.035em;
+        font-weight: 750;
         color: var(--ink);
-        letter-spacing: -0.02em;
-      }
-      .app-wordmark span {
-        font-size: 0.78rem;
-        color: var(--muted-2);
-      }
-      .topbar-actions {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
       }
       .btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 0.4rem;
-        padding: 0.45rem 0.95rem;
+        gap: 0.45rem;
+        padding: 0.78rem 1.25rem;
         background: var(--ink);
         color: var(--surface);
         text-decoration: none;
         border: 1px solid var(--ink);
-        border-radius: 5px;
-        font-size: 0.82rem;
+        border-radius: 6px;
+        font-size: 0.9rem;
         font-weight: 600;
         white-space: nowrap;
         transition: background 0.12s ease;
@@ -185,528 +163,78 @@
       .btn:hover {
         background: var(--ink-hover);
       }
-      .btn-hero {
-        padding: 0.72rem 1.1rem;
-        border-radius: 6px;
-        font-size: 0.88rem;
-      }
-      .btn-hero svg {
-        width: 15px;
-        height: 15px;
-      }
-      .btn-secondary {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        padding: 0.72rem 1rem;
-        background: var(--surface);
-        color: var(--ink);
-        text-decoration: none;
-        border: 1px solid var(--line-4);
-        border-radius: 6px;
-        font-size: 0.84rem;
-        font-weight: 600;
-        white-space: nowrap;
-        transition:
-          background 0.12s ease,
-          border-color 0.12s ease;
-      }
-      .btn-secondary:hover {
-        background: var(--surface-3);
-        border-color: var(--line-5);
+      .btn svg {
+        width: 16px;
+        height: 16px;
       }
 
-      /* ---------- page layout ---------- */
-      .page-shell {
-        max-width: 1160px;
-        margin: 0 auto;
-        padding: 3rem 1.5rem 3.5rem;
-        display: flex;
-        flex-direction: column;
-        gap: 2.75rem;
-      }
-
-      /* ---------- hero ---------- */
-      .hero {
-        display: grid;
-        grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-        gap: clamp(2rem, 5vw, 4rem);
-        align-items: center;
-      }
-      .hero-copy {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 1.1rem;
-      }
-      .eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.32rem 0.72rem;
-        border-radius: 999px;
-        border: 1px solid var(--line);
-        background: var(--surface);
-        color: var(--ink-2);
-        font-size: 0.7rem;
-        font-weight: 650;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-      .eyebrow-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--accent);
-        box-shadow: 0 0 0 4px var(--hero-ring);
-      }
-      .hero h1 {
-        font-size: clamp(2.3rem, 5vw, 3.6rem);
-        line-height: 1.04;
-        letter-spacing: -0.035em;
-        font-weight: 750;
-        color: var(--ink);
-        text-wrap: balance;
-      }
-      .hero h1 .accent {
-        color: var(--accent);
-      }
-      .hero-lede {
-        font-size: 1.02rem;
-        line-height: 1.65;
-        color: var(--ink-2);
-        max-width: 58ch;
-      }
-      .hero-actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.7rem;
-        margin-top: 0.15rem;
-      }
-      .hero-meta {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.4rem 1rem;
-        font-size: 0.77rem;
-        color: var(--muted);
-      }
-      .hero-meta-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-      }
-      .hero-meta code {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.72rem;
-        color: var(--ink-2);
-        background: var(--inlay);
-        border: 1px solid var(--line-2);
-        padding: 0.1rem 0.35rem;
-        border-radius: 4px;
-      }
-      .meta-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--ok-ink);
-        box-shadow: 0 0 0 3px var(--ok-bg);
-      }
-
-      /* ---------- flow trace card ---------- */
-      .hero-visual {
-        position: relative;
-      }
-      .trace-card {
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        overflow: hidden;
-        box-shadow: 0 24px 60px -36px var(--shadow-card);
-      }
-      .trace-bar {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.72rem 1rem;
-        background: var(--surface-2);
-        border-bottom: 1px solid var(--line);
-      }
-      .trace-dots {
-        display: flex;
-        gap: 0.28rem;
-        flex-shrink: 0;
-      }
-      .trace-dots span {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--line-4);
-      }
-      .trace-title {
-        flex: 1;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.7rem;
-        color: var(--muted);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .trace-provider {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.66rem;
-        color: var(--ink-2);
-        background: var(--inlay);
-        border: 1px solid var(--line-2);
-        padding: 0.16rem 0.45rem;
-        border-radius: 4px;
-        max-width: 15rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .trace-steps {
-        list-style: none;
-        padding: 0.3rem 1rem 0.4rem;
-      }
-      .trace-step {
-        display: grid;
-        grid-template-columns: 26px minmax(0, 1fr) auto;
-        gap: 0.75rem;
-        align-items: start;
-        padding: 0.72rem 0;
-      }
-      .trace-step + .trace-step {
-        border-top: 1px dashed var(--line-2);
-      }
-      .step-index {
-        width: 26px;
-        height: 26px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.7rem;
-        font-weight: 700;
-        color: var(--ink-2);
-        background: var(--inlay);
-        border: 1px solid var(--line);
-      }
-      .step-body {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-      }
-      .step-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.4rem;
-      }
-      .step-title {
-        font-size: 0.82rem;
-        font-weight: 650;
-        color: var(--ink);
-      }
-      .channel-tag {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.6rem;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        padding: 0.1rem 0.38rem;
-        border-radius: 999px;
-        border: 1px solid var(--line);
-        color: var(--muted);
-      }
-      .channel-tag.front {
-        color: var(--front-accent);
-        background: var(--warn-bg);
-        border-color: var(--warn-line);
-      }
-      .channel-tag.back {
-        color: var(--info-ink);
-        background: var(--info-bg);
-        border-color: var(--info-line);
-      }
-      .step-detail {
-        font-size: 0.76rem;
-        line-height: 1.45;
-        color: var(--muted);
-        word-break: break-word;
-      }
-      .step-detail code {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.71rem;
-        color: var(--ink-2);
-        background: var(--inlay);
-        padding: 0.08rem 0.3rem;
-        border-radius: 4px;
-      }
-      .step-status {
-        align-self: center;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.67rem;
-        font-weight: 650;
-        padding: 0.18rem 0.44rem;
-        border-radius: 4px;
-        white-space: nowrap;
-        border: 1px solid var(--ok-line);
-        background: var(--ok-bg);
-        color: var(--ok-ink);
-      }
-      .step-status.neutral {
-        border-color: var(--line);
-        background: var(--surface-2);
-        color: var(--ink-2);
-      }
-      .step-status.verified {
-        border-color: var(--info-line);
-        background: var(--info-bg);
-        color: var(--info-ink);
-      }
-      .trace-foot {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.7rem 1rem;
-        border-top: 1px solid var(--line);
-        background: var(--surface-2);
-        font-size: 0.74rem;
-        color: var(--muted);
-      }
-      .trace-pulse {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--ok-ink);
-        box-shadow: 0 0 0 3px var(--ok-bg);
-        animation: pulse 2.4s ease-in-out infinite;
-      }
-      @keyframes pulse {
-        0%,
-        100% {
-          opacity: 1;
-          transform: scale(1);
-        }
-        50% {
-          opacity: 0.45;
-          transform: scale(0.85);
-        }
-      }
-
-      /* ---------- feature cards ---------- */
-      .features {
-        display: flex;
-        flex-direction: column;
-        gap: 1.15rem;
-      }
-      .section-head {
-        display: flex;
-        flex-direction: column;
-        gap: 0.3rem;
-      }
-      .section-kicker {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.67rem;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: var(--muted-2);
-      }
-      .section-head h2 {
-        font-size: clamp(1.4rem, 2.6vw, 1.85rem);
-        line-height: 1.15;
-        letter-spacing: -0.025em;
-        font-weight: 700;
-        color: var(--ink);
-      }
-      .section-head p {
-        font-size: 0.9rem;
-        line-height: 1.55;
-        color: var(--muted);
-        max-width: 62ch;
-        margin-top: 0.15rem;
-      }
-      .feature-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.9rem;
-      }
-      .feature-card {
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 1.15rem 1.15rem 1.2rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-      }
-      .feature-icon {
-        width: 34px;
-        height: 34px;
-        border-radius: 8px;
-        border: 1px solid var(--line);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: 0.2rem;
-      }
-      .feature-icon svg {
-        width: 18px;
-        height: 18px;
-      }
-      .feature-icon.watch {
-        color: var(--info-ink);
-        background: var(--info-bg);
-        border-color: var(--info-line);
-      }
-      .feature-icon.verify {
-        color: var(--ok-ink);
-        background: var(--ok-bg);
-        border-color: var(--ok-line);
-      }
-      .feature-icon.break {
-        color: var(--warn-ink);
-        background: var(--warn-bg);
-        border-color: var(--warn-line);
-      }
-      .feature-card h3 {
-        font-size: 0.92rem;
-        font-weight: 650;
-        color: var(--ink);
-        letter-spacing: -0.01em;
-      }
-      .feature-card p {
-        font-size: 0.82rem;
-        line-height: 1.55;
-        color: var(--muted);
-      }
-
-      /* ---------- login flow options ---------- */
       .flow-bar {
         width: 100%;
+        max-width: 860px;
         background: var(--surface);
         border: 1px solid var(--line);
         border-radius: 10px;
         overflow: hidden;
-        scroll-margin-top: 1.25rem;
       }
       .flow-bar-head {
         display: flex;
         flex-wrap: wrap;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
-        padding: 1.05rem 1.25rem;
+        gap: 0.5rem;
+        padding: 0.65rem 1rem;
         background: var(--surface-2);
         border-bottom: 1px solid var(--line);
       }
-      .flow-head-copy {
-        display: flex;
-        flex-direction: column;
-        gap: 0.22rem;
-      }
       .flow-bar-head h2 {
-        font-size: 0.92rem;
-        font-weight: 700;
-        color: var(--ink);
-      }
-      .flow-bar-sub {
-        font-size: 0.79rem;
-        line-height: 1.45;
-        color: var(--muted);
+        font-size: 0.78rem;
+        font-weight: 650;
+        color: var(--ink-2);
       }
       .flow-preview {
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.73rem;
+        font-size: 0.71rem;
         color: var(--ink-2);
         background: var(--inlay);
-        border: 1px solid var(--line-2);
-        padding: 0.28rem 0.55rem;
-        border-radius: 5px;
+        padding: 0.18rem 0.48rem;
+        border-radius: 4px;
         word-break: break-all;
       }
       .flow-options {
         display: flex;
-        flex-direction: column;
-        gap: 0.95rem;
-        padding: 1.05rem 1.2rem 1.2rem;
-      }
-      .flow-group {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-      }
-      .flow-group-label {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.64rem;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        color: var(--muted-2);
-      }
-      .flow-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-        gap: 0.55rem;
+        flex-wrap: wrap;
+        gap: 0.35rem 0.55rem;
+        padding: 0.75rem 0.85rem;
       }
       .flow-opt {
         cursor: pointer;
-        display: flex;
-        align-items: flex-start;
-        gap: 0.62rem;
-        padding: 0.65rem 0.75rem;
-        background: var(--surface-2);
-        border: 1px solid var(--line-2);
-        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.42rem;
+        padding: 0.32rem 0.5rem;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        font-size: 0.78rem;
+        color: var(--ink);
+        user-select: none;
         transition:
-          border-color 0.12s ease,
-          background 0.12s ease;
+          background 0.12s ease,
+          border-color 0.12s ease;
       }
       .flow-opt:hover {
-        background: var(--surface-3);
-        border-color: var(--line-4);
-      }
-      .flow-opt:has(input:checked) {
-        background: var(--surface-3);
-        border-color: var(--line-4);
-      }
-      .flow-opt:has(input:focus-visible) {
-        border-color: var(--accent);
+        background: var(--surface-2);
+        border-color: var(--line-2);
       }
       .flow-opt input {
-        margin-top: 0.18rem;
         cursor: pointer;
         accent-color: var(--ink);
-        width: 15px;
-        height: 15px;
+        width: 14px;
+        height: 14px;
         flex-shrink: 0;
       }
-      .flow-opt-body {
-        display: flex;
-        flex-direction: column;
-        gap: 0.15rem;
-        min-width: 0;
-      }
-      .flow-opt-title {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: 0.35rem;
-        font-size: 0.82rem;
-        font-weight: 600;
-        color: var(--ink);
-      }
-      .flow-opt-title small {
+      .flow-opt small {
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.67rem;
-        font-weight: 500;
-        color: var(--muted);
-      }
-      .flow-opt-desc {
-        font-size: 0.73rem;
-        line-height: 1.4;
+        font-size: 0.68rem;
         color: var(--muted);
       }
       .flow-opt.warn small {
@@ -716,304 +244,87 @@
         color: var(--err-ink);
       }
 
-      .page-foot {
-        border-top: 1px solid var(--line);
-        padding-top: 1rem;
-        color: var(--muted-2);
-        font-size: 0.74rem;
-        line-height: 1.5;
-        max-width: 72ch;
-      }
-      .page-foot code {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.7rem;
-        background: var(--inlay);
-        padding: 0.08rem 0.3rem;
-        border-radius: 4px;
-      }
-
-      /* ---------- responsive ---------- */
-      @media (max-width: 920px) {
-        .hero {
-          grid-template-columns: 1fr;
-          gap: 2rem;
+      @media (max-width: 640px) {
+        .page-top {
+          padding: 0.85rem 1rem 0;
         }
-        .trace-card {
-          max-width: 620px;
-        }
-        .feature-grid {
-          grid-template-columns: 1fr 1fr;
-        }
-      }
-      @media (max-width: 720px) {
-        .topbar-inner {
-          padding: 0.45rem 1rem;
-        }
-        .app-wordmark span {
-          display: none;
-        }
-        .page-shell {
-          padding: 1.9rem 1rem 2.5rem;
-          gap: 2rem;
+        .landing {
+          padding: 0.25rem 1rem 2.25rem;
+          gap: 1.5rem;
         }
         .hero h1 {
-          font-size: clamp(2rem, 10vw, 2.75rem);
+          font-size: clamp(2rem, 11vw, 2.6rem);
         }
         .flow-bar-head {
-          padding: 0.95rem 1rem;
+          padding: 0.6rem 0.8rem;
         }
         .flow-options {
-          padding: 0.95rem 1rem 1.05rem;
+          padding: 0.65rem 0.65rem 0.8rem;
+          gap: 0.3rem 0.4rem;
         }
-        .trace-steps {
-          padding: 0.25rem 0.85rem 0.35rem;
-        }
-      }
-      @media (max-width: 620px) {
-        .feature-grid {
-          grid-template-columns: 1fr;
-        }
-        .flow-grid {
-          grid-template-columns: 1fr;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        html {
-          scroll-behavior: auto;
-        }
-        .trace-pulse {
-          animation: none;
+        .flow-opt {
+          font-size: 0.76rem;
+          padding: 0.3rem 0.42rem;
         }
       }
     </style>
   </head>
   <body>
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="app-wordmark">
-          <strong>oidc-anatomy</strong>
-          <span>{{if .provider_host}}{{.provider_host}}{{else}}Go &middot; OIDC / OAuth 2.0{{end}}</span>
-        </div>
-        <div class="topbar-actions">
-          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
-          <a href="/login?pkce=1" id="signin-btn" class="btn js-signin">Sign in with OIDC</a>
-        </div>
-      </div>
+    <header class="page-top">
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
     </header>
 
-    <main class="page-shell">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <span class="eyebrow">
-            <span class="eyebrow-dot" aria-hidden="true"></span>
-            Interactive OIDC workbench
-          </span>
-          <h1 id="hero-title">See every hop of an <span class="accent">OIDC login</span>.</h1>
-          <p class="hero-lede">
-            A hands-on workbench for the authorization code flow. Watch PKCE, state and
-            nonce checks, ID token verification against JWKS, token refresh, and protected
-            API calls happen hop by hop &mdash; live in your browser.
-          </p>
-          <div class="hero-actions">
-            <a href="/login?pkce=1" class="btn btn-hero js-signin">
-              Sign in with OIDC
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="5" y1="12" x2="19" y2="12" />
-                <polyline points="12 5 19 12 12 19" />
-              </svg>
-            </a>
-            <a href="#flow-options" class="btn-secondary">Explore the flow options</a>
-          </div>
-          <div class="hero-meta">
-            <span class="hero-meta-item">
-              <span class="meta-dot" aria-hidden="true"></span>
-              {{if .provider_host}}Provider <code>{{.provider_host}}</code>{{else}}Works with any OIDC provider{{end}}
-            </span>
-            <span class="hero-meta-item">Authorization Code + PKCE</span>
-          </div>
-        </div>
-
-        <div class="hero-visual">
-          <div class="trace-card" aria-label="Example authorization flow trace">
-            <div class="trace-bar">
-              <span class="trace-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-              <span class="trace-title">authorization flow trace</span>
-              <span class="trace-provider">{{if .provider_host}}{{.provider_host}}{{else}}oidc provider{{end}}</span>
-            </div>
-            <ol class="trace-steps">
-              <li class="trace-step">
-                <span class="step-index" aria-hidden="true">1</span>
-                <div class="step-body">
-                  <div class="step-head">
-                    <span class="step-title">Browser &rarr; Client</span>
-                    <span class="channel-tag front">frontchannel</span>
-                  </div>
-                  <div class="step-detail"><code>GET /login?pkce=1</code> &middot; authorization redirect</div>
-                </div>
-                <span class="step-status neutral">307</span>
-              </li>
-              <li class="trace-step">
-                <span class="step-index" aria-hidden="true">2</span>
-                <div class="step-body">
-                  <div class="step-head">
-                    <span class="step-title">Client &rarr; Provider</span>
-                    <span class="channel-tag back">backchannel</span>
-                  </div>
-                  <div class="step-detail"><code>POST /token</code> &middot; code + PKCE verifier exchanged</div>
-                </div>
-                <span class="step-status">200 OK</span>
-              </li>
-              <li class="trace-step">
-                <span class="step-index" aria-hidden="true">3</span>
-                <div class="step-body">
-                  <div class="step-head">
-                    <span class="step-title">Client &rarr; JWKS</span>
-                    <span class="channel-tag back">backchannel</span>
-                  </div>
-                  <div class="step-detail"><code>GET /jwks.json</code> &middot; ID token signature verified</div>
-                </div>
-                <span class="step-status verified">verified</span>
-              </li>
-              <li class="trace-step">
-                <span class="step-index" aria-hidden="true">4</span>
-                <div class="step-body">
-                  <div class="step-head">
-                    <span class="step-title">Client &rarr; Resource API</span>
-                    <span class="channel-tag back">backchannel</span>
-                  </div>
-                  <div class="step-detail"><code>GET /api/private</code> &middot; bearer access token validated</div>
-                </div>
-                <span class="step-status">200 OK</span>
-              </li>
-            </ol>
-            <div class="trace-foot">
-              <span class="trace-pulse" aria-hidden="true"></span>
-              Every hop streams into the Traffic Observer
-            </div>
-          </div>
-        </div>
+    <main class="landing">
+      <section class="hero" aria-labelledby="app-title">
+        <img
+          class="mascot"
+          src="/assets/oidc-gopher.png"
+          alt="OIDC Anatomy gopher mascot"
+          width="270"
+          height="270"
+        />
+        <h1 id="app-title">OIDC Anatomy</h1>
+        <a href="/login?pkce=1" id="signin-btn" class="btn js-signin">
+          Sign in with OIDC
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12" />
+            <polyline points="12 5 19 12 12 19" />
+          </svg>
+        </a>
       </section>
 
-      <section class="features" aria-labelledby="features-title">
-        <div class="section-head">
-          <span class="section-kicker">Inside the workbench</span>
-          <h2 id="features-title">Follow the flow. Then poke at it.</h2>
-          <p>
-            Sign in normally to watch a textbook OIDC exchange, or flip a switch below to
-            see how each guard fails when the request is wrong.
-          </p>
-        </div>
-        <div class="feature-grid">
-          <article class="feature-card">
-            <span class="feature-icon watch" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3 12 7 12 10 5 14 19 17 12 21 12" />
-              </svg>
-            </span>
-            <h3>Watch every exchange</h3>
-            <p>
-              Frontchannel redirects and backchannel calls stream into the Traffic
-              Observer &mdash; discovery, token exchange, JWKS, userinfo and API requests.
-            </p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-icon verify" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3l7 3v5c0 4.5-2.9 8.2-7 10-4.1-1.8-7-5.5-7-10V6l7-3z" />
-                <polyline points="9 12 11 14 15 10" />
-              </svg>
-            </span>
-            <h3>Verify, don&rsquo;t trust</h3>
-            <p>
-              Inspect the tokens, decode the claims, and check JWT signatures against the
-              provider&rsquo;s discovered JWKS before trusting a single field.
-            </p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-icon break" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3l9 16H3L12 3z" />
-                <line x1="12" y1="9" x2="12" y2="13" />
-                <circle cx="12" cy="17" r="0.6" fill="currentColor" />
-              </svg>
-            </span>
-            <h3>Break it on purpose</h3>
-            <p>
-              Drop scopes, omit the audience, tamper with state or nonce, replay codes and
-              refresh tokens &mdash; and see the exact error each guard returns.
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <section class="flow-bar" id="flow-options" aria-label="Login flow options" aria-labelledby="flow-options-title">
+      <section class="flow-bar" aria-label="Login flow options">
         <div class="flow-bar-head">
-          <div class="flow-head-copy">
-            <h2 id="flow-options-title">Shape your login request</h2>
-            <p class="flow-bar-sub">Pick a standard flow or a lab scenario, then sign in to watch the result on the wire.</p>
-          </div>
+          <h2>Login flow options</h2>
           <code id="flow-url-preview" class="flow-preview">GET /login?pkce=1</code>
         </div>
         <div class="flow-options">
-          <div class="flow-group">
-            <span class="flow-group-label">Flow</span>
-            <div class="flow-grid">
-              <label class="flow-opt">
-                <input type="checkbox" data-param="pkce" checked />
-                <span class="flow-opt-body">
-                  <span class="flow-opt-title">PKCE <small>S256</small></span>
-                  <span class="flow-opt-desc">Bind the authorization code to a one-time verifier.</span>
-                </span>
-              </label>
-              <label class="flow-opt">
-                <input type="checkbox" data-param="offline_access" />
-                <span class="flow-opt-body">
-                  <span class="flow-opt-title">offline_access <small>refresh_token</small></span>
-                  <span class="flow-opt-desc">Ask for a refresh token you can rotate later.</span>
-                </span>
-              </label>
-            </div>
-          </div>
-          <div class="flow-group">
-            <span class="flow-group-label">Lab scenarios</span>
-            <div class="flow-grid">
-              <label class="flow-opt warn">
-                <input type="checkbox" data-param="omit_audience" />
-                <span class="flow-opt-body">
-                  <span class="flow-opt-title">Omit audience <small>opaque token</small></span>
-                  <span class="flow-opt-desc">Send no API audience and get a non-JWT access token.</span>
-                </span>
-              </label>
-              <label class="flow-opt warn">
-                <input type="checkbox" data-param="drop_scope" />
-                <span class="flow-opt-body">
-                  <span class="flow-opt-title">Drop scope <small>{{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &rarr; 403</small></span>
-                  <span class="flow-opt-desc">Remove the API scope to trigger an insufficient_scope refusal.</span>
-                </span>
-              </label>
-              <label class="flow-opt danger">
-                <input type="checkbox" data-param="break_state" />
-                <span class="flow-opt-body">
-                  <span class="flow-opt-title">Break state <small>CSRF &rarr; 400</small></span>
-                  <span class="flow-opt-desc">Tamper with state so the callback rejects the login.</span>
-                </span>
-              </label>
-              <label class="flow-opt danger">
-                <input type="checkbox" data-param="break_nonce" />
-                <span class="flow-opt-body">
-                  <span class="flow-opt-title">Break nonce <small>replay &rarr; 400</small></span>
-                  <span class="flow-opt-desc">Mismatch the nonce to see the ID token replay guard.</span>
-                </span>
-              </label>
-            </div>
-          </div>
+          <label class="flow-opt">
+            <input type="checkbox" data-param="pkce" checked />
+            <span>PKCE <small>S256</small></span>
+          </label>
+          <label class="flow-opt">
+            <input type="checkbox" data-param="offline_access" />
+            <span>offline_access <small>refresh_token</small></span>
+          </label>
+          <label class="flow-opt warn">
+            <input type="checkbox" data-param="omit_audience" />
+            <span>Omit audience <small>opaque token</small></span>
+          </label>
+          <label class="flow-opt warn">
+            <input type="checkbox" data-param="drop_scope" />
+            <span>Drop scope <small>{{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &rarr; 403</small></span>
+          </label>
+          <label class="flow-opt danger">
+            <input type="checkbox" data-param="break_state" />
+            <span>Break state <small>CSRF &rarr; 400</small></span>
+          </label>
+          <label class="flow-opt danger">
+            <input type="checkbox" data-param="break_nonce" />
+            <span>Break nonce <small>replay &rarr; 400</small></span>
+          </label>
         </div>
       </section>
-
-      <footer class="page-foot">
-        Runs locally on <code>:3000</code>. Tokens, headers and cookies are shown unredacted
-        in the Traffic Observer &mdash; keep it off the public internet.
-      </footer>
     </main>
 
     <script>
