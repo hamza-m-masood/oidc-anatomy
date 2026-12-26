@@ -1,6 +1,17 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <script>
+      // Apply the saved (or system) theme before first paint to avoid a flash.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("oidc-theme"); } catch (err) {}
+        var dark =
+          saved === "dark" ||
+          (!saved && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      })();
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link
@@ -9,6 +20,80 @@
     />
     <title>oidc-anatomy</title>
     <style>
+      /* Design tokens: light (warm paper) and dark (warm night), switched by
+         <html data-theme>, set before first paint by the theme script. */
+      :root {
+        color-scheme: light;
+        scrollbar-color: #cbc8be #faf9f6;
+        --bg: #f6f5f2;
+        --surface: #ffffff;
+        --surface-2: #faf9f6;
+        --surface-3: #f2f1ed;
+        --inlay: #efeee9;
+        --line: #e2e0d8;
+        --line-2: #eceae3;
+        --line-3: #d6d3c9;
+        --line-4: #cbc8be;
+        --line-5: #a8a497;
+        --ink: #1c1b18;
+        --ink-hover: #33312b;
+        --ink-2: #57554d;
+        --ink-3: #3f3d37;
+        --muted: #716e66;
+        --muted-2: #838076;
+        --ok-bg: #ecfdf3; --ok-line: #bbf7d0; --ok-ink: #15803d; --ok-ink-strong: #14532d;
+        --err-bg: #fef2f2; --err-line: #fecaca; --err-line-soft: #fca5a5;
+        --err-ink: #b91c1c; --err-ink-strong: #991b1b;
+        --warn-bg: #fefce8; --warn-line: #f3d98b; --warn-ink: #a16207; --warn-ink-strong: #854d0e;
+        --front-accent: #b45309;
+        --info-bg: #eff6ff; --info-line: #bfdbfe; --info-ink: #1d4ed8;
+        --accent: #6f5cc4; --accent-2: #6d28d9;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        scrollbar-color: #4a443c #171512;
+        --bg: #171512;
+        --surface: #201d18;
+        --surface-2: #262220;
+        --surface-3: #2d2823;
+        --inlay: #292521;
+        --line: #35302a;
+        --line-2: #2c2823;
+        --line-3: #403a33;
+        --line-4: #4a443c;
+        --line-5: #5c554b;
+        --ink: #ece7dc;
+        --ink-hover: #d9d2c4;
+        --ink-2: #a49c8d;
+        --ink-3: #b9b1a2;
+        --muted: #a39c8e;
+        --muted-2: #8d8678;
+        --ok-bg: #0e2a1c; --ok-line: #1f5c3a; --ok-ink: #5fd397; --ok-ink-strong: #7fe3ac;
+        --err-bg: #331414; --err-line: #6b2727; --err-line-soft: #8c3d3d;
+        --err-ink: #f08c8c; --err-ink-strong: #f3b0b0;
+        --warn-bg: #332711; --warn-line: #6e5a24; --warn-ink: #e3b858; --warn-ink-strong: #e8c77e;
+        --front-accent: #e0a35c;
+        --info-bg: #14233d; --info-line: #2b4a77; --info-ink: #86b1f5;
+        --accent: #9b8ae8; --accent-2: #b7a6f4;
+      }
+      .theme-toggle {
+        cursor: pointer;
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--line-4);
+        border-radius: 5px;
+        font-size: 0.95rem;
+        line-height: 1;
+        padding: 0.3rem 0.5rem;
+        transition:
+          background 0.12s ease,
+          border-color 0.12s ease;
+      }
+      .theme-toggle:hover {
+        background: var(--surface-3);
+        border-color: var(--line-5);
+      }
+
       * {
         margin: 0;
         padding: 0;
@@ -17,14 +102,14 @@
       body {
         font-family:
           -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-        background: #f6f5f2;
-        color: #1c1b18;
+        background: var(--bg);
+        color: var(--ink);
         min-height: 100vh;
         -webkit-font-smoothing: antialiased;
       }
       .topbar {
-        background: #ffffff;
-        border-bottom: 1px solid #e2e0d8;
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
       }
       .topbar-inner {
         max-width: 1320px;
@@ -46,12 +131,12 @@
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
         font-size: 0.88rem;
         font-weight: 700;
-        color: #1c1b18;
+        color: var(--ink);
         letter-spacing: -0.02em;
       }
       .app-wordmark span {
         font-size: 0.78rem;
-        color: #838076;
+        color: var(--muted-2);
       }
       .topbar-actions {
         display: flex;
@@ -63,10 +148,10 @@
         align-items: center;
         gap: 0.4rem;
         padding: 0.45rem 0.95rem;
-        background: #1c1b18;
-        color: #ffffff;
+        background: var(--ink);
+        color: var(--surface);
         text-decoration: none;
-        border: 1px solid #1c1b18;
+        border: 1px solid var(--ink);
         border-radius: 5px;
         font-size: 0.82rem;
         font-weight: 600;
@@ -74,12 +159,12 @@
         transition: background 0.12s ease;
       }
       .btn:hover {
-        background: #33312b;
+        background: var(--ink-hover);
       }
       .flow-bar {
         width: 100%;
-        background: #ffffff;
-        border: 1px solid #e2e0d8;
+        background: var(--surface);
+        border: 1px solid var(--line);
         border-radius: 6px;
         overflow: hidden;
       }
@@ -90,19 +175,19 @@
         justify-content: space-between;
         gap: 0.5rem;
         padding: 0.58rem 1.15rem;
-        background: #faf9f6;
-        border-bottom: 1px solid #e2e0d8;
+        background: var(--surface-2);
+        border-bottom: 1px solid var(--line);
       }
       .flow-bar-head h1 {
         font-size: 0.84rem;
         font-weight: 650;
-        color: #1c1b18;
+        color: var(--ink);
       }
       .flow-preview {
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
         font-size: 0.73rem;
-        color: #57554d;
-        background: #efeee9;
+        color: var(--ink-2);
+        background: var(--inlay);
         padding: 0.14rem 0.48rem;
         border-radius: 4px;
         word-break: break-all;
@@ -120,25 +205,25 @@
         align-items: center;
         gap: 0.42rem;
         font-size: 0.8rem;
-        color: #1c1b18;
+        color: var(--ink);
         user-select: none;
       }
       .flow-opt input {
         cursor: pointer;
-        accent-color: #1c1b18;
+        accent-color: var(--ink);
         width: 14px;
         height: 14px;
       }
       .flow-opt small {
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
         font-size: 0.71rem;
-        color: #716e66;
+        color: var(--muted);
       }
       .flow-opt.warn small {
-        color: #b45309;
+        color: var(--front-accent);
       }
       .flow-opt.danger small {
-        color: #b91c1c;
+        color: var(--err-ink);
       }
     </style>
   </head>
@@ -150,6 +235,7 @@
           <span>{{if .provider_host}}{{.provider_host}}{{else}}Go &middot; OIDC / OAuth 2.0{{end}}</span>
         </div>
         <div class="topbar-actions">
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
           <a href="/login?pkce=1" id="signin-btn" class="btn">Sign in with OIDC</a>
         </div>
       </div>
@@ -212,6 +298,23 @@
 
         boxes.forEach((box) => box.addEventListener("change", syncLoginURL));
         syncLoginURL();
+      })();
+    </script>
+    <script>
+      (function () {
+        var btn = document.getElementById("theme-toggle");
+        if (!btn) return;
+        var root = document.documentElement;
+        function paint() {
+          btn.textContent = root.getAttribute("data-theme") === "dark" ? "\u2600" : "\u263D";
+        }
+        btn.addEventListener("click", function () {
+          var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          root.setAttribute("data-theme", next);
+          try { localStorage.setItem("oidc-theme", next); } catch (err) {}
+          paint();
+        });
+        paint();
       })();
     </script>
   </body>
