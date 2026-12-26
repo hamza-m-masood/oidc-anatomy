@@ -186,10 +186,20 @@
         background: var(--surface-2);
         border-bottom: 1px solid var(--line);
       }
+      .flow-head-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+      }
       .flow-bar-head h2 {
-        font-size: 0.78rem;
+        font-size: 0.8rem;
         font-weight: 650;
-        color: var(--ink-2);
+        color: var(--ink);
+      }
+      .flow-bar-sub {
+        font-size: 0.73rem;
+        line-height: 1.4;
+        color: var(--muted);
       }
       .flow-preview {
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -201,20 +211,21 @@
         word-break: break-all;
       }
       .flow-options {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem 0.55rem;
-        padding: 0.75rem 0.85rem;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.55rem;
+        padding: 0.85rem 0.9rem 0.95rem;
       }
       .flow-opt {
         cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.42rem;
-        padding: 0.32rem 0.5rem;
-        border: 1px solid transparent;
-        border-radius: 6px;
-        font-size: 0.78rem;
+        display: flex;
+        align-items: flex-start;
+        gap: 0.55rem;
+        padding: 0.62rem 0.68rem;
+        background: var(--surface-2);
+        border: 1px solid var(--line-2);
+        border-radius: 7px;
+        font-size: 0.79rem;
         color: var(--ink);
         user-select: none;
         transition:
@@ -222,19 +233,48 @@
           border-color 0.12s ease;
       }
       .flow-opt:hover {
-        background: var(--surface-2);
-        border-color: var(--line-2);
+        background: var(--surface-3);
+        border-color: var(--line-4);
+      }
+      .flow-opt:has(input:checked) {
+        background: var(--surface-3);
+        border-color: var(--line-4);
+      }
+      .flow-opt:has(input:focus-visible) {
+        border-color: var(--accent);
       }
       .flow-opt input {
+        margin-top: 0.14rem;
         cursor: pointer;
         accent-color: var(--ink);
         width: 14px;
         height: 14px;
         flex-shrink: 0;
       }
-      .flow-opt small {
+      .flow-opt-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.16rem;
+        min-width: 0;
+      }
+      .flow-opt-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.35rem;
+        font-size: 0.79rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .flow-opt-title small {
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.68rem;
+        font-size: 0.67rem;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .flow-opt-desc {
+        font-size: 0.71rem;
+        line-height: 1.42;
         color: var(--muted);
       }
       .flow-opt.warn small {
@@ -244,6 +284,11 @@
         color: var(--err-ink);
       }
 
+      @media (max-width: 760px) {
+        .flow-options {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
       @media (max-width: 640px) {
         .page-top {
           padding: 0.85rem 1rem 0;
@@ -260,11 +305,16 @@
         }
         .flow-options {
           padding: 0.65rem 0.65rem 0.8rem;
-          gap: 0.3rem 0.4rem;
+          gap: 0.45rem;
         }
         .flow-opt {
-          font-size: 0.76rem;
-          padding: 0.3rem 0.42rem;
+          font-size: 0.77rem;
+          padding: 0.55rem 0.58rem;
+        }
+      }
+      @media (max-width: 520px) {
+        .flow-options {
+          grid-template-columns: 1fr;
         }
       }
     </style>
@@ -295,33 +345,54 @@
 
       <section class="flow-bar" aria-label="Login flow options">
         <div class="flow-bar-head">
-          <h2>Login flow options</h2>
+          <div class="flow-head-copy">
+            <h2>Login flow options</h2>
+            <p class="flow-bar-sub">Tweak the authorization request before you sign in.</p>
+          </div>
           <code id="flow-url-preview" class="flow-preview">GET /login?pkce=1</code>
         </div>
         <div class="flow-options">
           <label class="flow-opt">
             <input type="checkbox" data-param="pkce" checked />
-            <span>PKCE <small>S256</small></span>
+            <span class="flow-opt-body">
+              <span class="flow-opt-title">PKCE <small>S256</small></span>
+              <span class="flow-opt-desc">Bind the authorization code to a one-time code_verifier.</span>
+            </span>
           </label>
           <label class="flow-opt">
             <input type="checkbox" data-param="offline_access" />
-            <span>offline_access <small>refresh_token</small></span>
+            <span class="flow-opt-body">
+              <span class="flow-opt-title">offline_access <small>refresh_token</small></span>
+              <span class="flow-opt-desc">Ask for a refresh token to explore renewal and rotation.</span>
+            </span>
           </label>
           <label class="flow-opt warn">
             <input type="checkbox" data-param="omit_audience" />
-            <span>Omit audience <small>opaque token</small></span>
+            <span class="flow-opt-body">
+              <span class="flow-opt-title">Omit audience <small>opaque token</small></span>
+              <span class="flow-opt-desc">Skip the API audience and get a token the API cannot verify as a JWT.</span>
+            </span>
           </label>
           <label class="flow-opt warn">
             <input type="checkbox" data-param="drop_scope" />
-            <span>Drop scope <small>{{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &rarr; 403</small></span>
+            <span class="flow-opt-body">
+              <span class="flow-opt-title">Drop scope <small>{{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &rarr; 403</small></span>
+              <span class="flow-opt-desc">Sign in without the required API scope to trigger a 403 insufficient_scope.</span>
+            </span>
           </label>
           <label class="flow-opt danger">
             <input type="checkbox" data-param="break_state" />
-            <span>Break state <small>CSRF &rarr; 400</small></span>
+            <span class="flow-opt-body">
+              <span class="flow-opt-title">Break state <small>CSRF &rarr; 400</small></span>
+              <span class="flow-opt-desc">Send a tampered state value so the callback rejects the login.</span>
+            </span>
           </label>
           <label class="flow-opt danger">
             <input type="checkbox" data-param="break_nonce" />
-            <span>Break nonce <small>replay &rarr; 400</small></span>
+            <span class="flow-opt-body">
+              <span class="flow-opt-title">Break nonce <small>replay &rarr; 400</small></span>
+              <span class="flow-opt-desc">Mismatch the nonce to see the ID token replay guard reject the login.</span>
+            </span>
           </label>
         </div>
       </section>
