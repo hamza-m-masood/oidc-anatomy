@@ -211,10 +211,60 @@
         word-break: break-all;
       }
       .flow-options {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding: 0.85rem 0.9rem 1rem;
+      }
+      .flow-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .flow-group + .flow-group {
+        border-top: 1px solid var(--line-2);
+        padding-top: 0.9rem;
+      }
+      .flow-group-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.2rem 0.8rem;
+      }
+      .flow-group-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.76rem;
+        font-weight: 650;
+        color: var(--ink-2);
+      }
+      .flow-group-sub {
+        font-size: 0.7rem;
+        line-height: 1.4;
+        color: var(--muted);
+      }
+      .flow-group-tag {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.6rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        padding: 0.12rem 0.42rem;
+        border-radius: 999px;
+        border: 1px solid var(--line-2);
+        color: var(--muted);
+        background: var(--surface-2);
+      }
+      .flow-group.attack .flow-group-title,
+      .flow-group.attack .flow-group-tag {
+        color: var(--err-ink);
+      }
+      .flow-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.55rem;
-        padding: 0.85rem 0.9rem 0.95rem;
       }
       .flow-opt {
         cursor: pointer;
@@ -284,11 +334,6 @@
         color: var(--err-ink);
       }
 
-      @media (max-width: 760px) {
-        .flow-options {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
       @media (max-width: 640px) {
         .page-top {
           padding: 0.85rem 1rem 0;
@@ -305,15 +350,15 @@
         }
         .flow-options {
           padding: 0.65rem 0.65rem 0.8rem;
-          gap: 0.45rem;
+          gap: 0.85rem;
         }
         .flow-opt {
           font-size: 0.77rem;
           padding: 0.55rem 0.58rem;
         }
       }
-      @media (max-width: 520px) {
-        .flow-options {
+      @media (max-width: 600px) {
+        .flow-grid {
           grid-template-columns: 1fr;
         }
       }
@@ -352,48 +397,65 @@
           <code id="flow-url-preview" class="flow-preview">GET /login?pkce=1</code>
         </div>
         <div class="flow-options">
-          <label class="flow-opt">
-            <input type="checkbox" data-param="pkce" checked />
-            <span class="flow-opt-body">
-              <span class="flow-opt-title">PKCE <small>S256</small></span>
-              <span class="flow-opt-desc">Bind the authorization code to a one-time code_verifier.</span>
-            </span>
-          </label>
-          <label class="flow-opt">
-            <input type="checkbox" data-param="offline_access" />
-            <span class="flow-opt-body">
-              <span class="flow-opt-title">offline_access <small>refresh_token</small></span>
-              <span class="flow-opt-desc">Ask for a refresh token to explore renewal and rotation.</span>
-            </span>
-          </label>
-          <label class="flow-opt warn">
-            <input type="checkbox" data-param="omit_audience" />
-            <span class="flow-opt-body">
-              <span class="flow-opt-title">Omit audience <small>opaque token</small></span>
-              <span class="flow-opt-desc">Skip the API audience and get a token the API cannot verify as a JWT.</span>
-            </span>
-          </label>
-          <label class="flow-opt warn">
-            <input type="checkbox" data-param="drop_scope" />
-            <span class="flow-opt-body">
-              <span class="flow-opt-title">Drop scope <small>{{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &rarr; 403</small></span>
-              <span class="flow-opt-desc">Sign in without the required API scope to trigger a 403 insufficient_scope.</span>
-            </span>
-          </label>
-          <label class="flow-opt danger">
-            <input type="checkbox" data-param="break_state" />
-            <span class="flow-opt-body">
-              <span class="flow-opt-title">Break state <small>CSRF &rarr; 400</small></span>
-              <span class="flow-opt-desc">Send a tampered state value so the callback rejects the login.</span>
-            </span>
-          </label>
-          <label class="flow-opt danger">
-            <input type="checkbox" data-param="break_nonce" />
-            <span class="flow-opt-body">
-              <span class="flow-opt-title">Break nonce <small>replay &rarr; 400</small></span>
-              <span class="flow-opt-desc">Mismatch the nonce to see the ID token replay guard reject the login.</span>
-            </span>
-          </label>
+          <div class="flow-group">
+            <div class="flow-group-head">
+              <h3 class="flow-group-title">Modify the OAuth flow</h3>
+              <p class="flow-group-sub">Legitimate request changes &mdash; see what each one returns.</p>
+            </div>
+            <div class="flow-grid">
+              <label class="flow-opt">
+                <input type="checkbox" data-param="pkce" checked />
+                <span class="flow-opt-body">
+                  <span class="flow-opt-title">PKCE <small>S256</small></span>
+                  <span class="flow-opt-desc">Bind the authorization code to a one-time code_verifier.</span>
+                </span>
+              </label>
+              <label class="flow-opt">
+                <input type="checkbox" data-param="offline_access" />
+                <span class="flow-opt-body">
+                  <span class="flow-opt-title">offline_access <small>refresh_token</small></span>
+                  <span class="flow-opt-desc">Ask for a refresh token to explore renewal and rotation.</span>
+                </span>
+              </label>
+              <label class="flow-opt warn">
+                <input type="checkbox" data-param="omit_audience" />
+                <span class="flow-opt-body">
+                  <span class="flow-opt-title">Omit audience <small>opaque token</small></span>
+                  <span class="flow-opt-desc">Skip the API audience and get a token the API cannot verify as a JWT.</span>
+                </span>
+              </label>
+              <label class="flow-opt warn">
+                <input type="checkbox" data-param="drop_scope" />
+                <span class="flow-opt-body">
+                  <span class="flow-opt-title">Drop scope <small>{{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &rarr; 403</small></span>
+                  <span class="flow-opt-desc">Sign in without the required API scope to trigger a 403 insufficient_scope.</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="flow-group attack">
+            <div class="flow-group-head">
+              <h3 class="flow-group-title">Break the flow <span class="flow-group-tag">attack</span></h3>
+              <p class="flow-group-sub">Tamper with security parameters &mdash; these logins should be rejected with 400.</p>
+            </div>
+            <div class="flow-grid">
+              <label class="flow-opt danger">
+                <input type="checkbox" data-param="break_state" />
+                <span class="flow-opt-body">
+                  <span class="flow-opt-title">Break state <small>CSRF &rarr; 400</small></span>
+                  <span class="flow-opt-desc">Send a tampered state value so the callback rejects the login.</span>
+                </span>
+              </label>
+              <label class="flow-opt danger">
+                <input type="checkbox" data-param="break_nonce" />
+                <span class="flow-opt-body">
+                  <span class="flow-opt-title">Break nonce <small>replay &rarr; 400</small></span>
+                  <span class="flow-opt-desc">Mismatch the nonce to see the ID token replay guard reject the login.</span>
+                </span>
+              </label>
+            </div>
+          </div>
         </div>
       </section>
     </main>

@@ -23,6 +23,8 @@ func TestLandingPageShowsMascotAndProjectName(t *testing.T) {
 		"OIDC Anatomy",
 		`id="signin-btn"`,
 		`id="flow-url-preview"`,
+		"Modify the OAuth flow",
+		"Break the flow",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("landing page missing %q", want)
