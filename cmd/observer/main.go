@@ -47,11 +47,11 @@ func uiHandler(tmpl *template.Template, clientBaseURL string) http.HandlerFunc {
 }
 
 func main() {
-	// .env is optional; try repo root too so `go run ./cmd/observer` works.
+	// .env is optional; also try the repo root so `go run ./cmd/observer`
+	// picks up OBSERVER_ADDR / CLIENT_BASE_URL from a root .env file.
+	// godotenv.Load never overrides variables that are already set.
 	_ = godotenv.Load()
-	if os.Getenv("OIDC_ISSUER_URL") == "" {
-		_ = godotenv.Load("../../.env")
-	}
+	_ = godotenv.Load("../../.env")
 
 	addr := envOr("OBSERVER_ADDR", "127.0.0.1:4000")
 	clientBaseURL := envOr("CLIENT_BASE_URL", "http://localhost:3000")

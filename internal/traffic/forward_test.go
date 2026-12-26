@@ -61,8 +61,10 @@ func TestForwarderDeliversEntriesToObserver(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
-	// Both entries arrive twice (in-flight, then completed): wait until the
-	// completed form of every ingested entry has been upserted.
+	// The recorder numbers entries 1, 2, ... in capture order, so the
+	// frontchannel hop is ID 1 and the backchannel call is ID 2. Both arrive
+	// twice (in-flight, then completed): wait until the completed form of
+	// both has been upserted.
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		<-mu

@@ -86,10 +86,11 @@ streams into the observer live while you click through the login flow.
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/` | `GET` | Login Flow Options bar (`pkce`, `offline_access`, `omit_audience`, `drop_scope`, `break_state`) + Traffic Inspector |
+| `/` | `GET` | Login Flow Options bar (`pkce`, `offline_access`, `omit_audience`, `drop_scope`, `break_state`) |
 | `/login` | `GET` | Starts Authorization Code flow against the discovered `authorization_endpoint` |
 | `/callback` | `GET` | Verifies `state`, exchanges `code` (with PKCE `code_verifier` when enabled), cryptographically validates `id_token` via discovered JWKS, and loads profile via `userinfo_endpoint` (or ID token claims) |
-| `/user` | `GET` | Authenticated **API & Attack Lab** and **Session & Tokens** workspace + Traffic Inspector |
+| `/user` | `GET` | Authenticated **profile page** — "Hello, \<name\>" rendered from the verified session claims, with links to the lab and the Traffic Observer |
+| `/lab` | `GET` | Authenticated **API & Attack Lab** and **Session & Tokens** workspace |
 | `/call-api` | `POST` | Server-side proxy to `:8080` (`?target=public\|private\|private-scoped\|private-no-token\|private-tampered`) |
 | `/session/tokens` | `GET` | Returns current server-side token bundle, PKCE parameters, refresh history, and captured JWKS entry ID |
 | `/oauth/refresh` | `POST` | Executes `grant_type=refresh_token` against the discovered `token_endpoint` and records refresh-token rotation |
@@ -138,7 +139,7 @@ curl -i -H "Authorization: Bearer tampered-token" http://localhost:8080/api/priv
 curl -i -H "Authorization: Bearer <ACCESS_TOKEN>" http://localhost:8080/api/private
 ```
 
-### 3. Interactive OAuth Learning Lab (`/` and `/user`)
+### 3. Interactive OAuth Learning Lab (`/` and `/lab`)
 
 - **Login Flow Options (`/`)**: Toggle **PKCE (`S256`)** (`code_verifier`/`code_challenge`), **`offline_access`** (refresh tokens), **Omit `audience`** (triggers an opaque access token on providers that support `audience`), **Drop required API scope** (`403` on `/api/private-scoped`), and **Break `state`** (triggers CSRF protection `400` at `/callback` with an expected vs. received `state` comparison page).
 - **Session & Tokens Inspector (`/user`)**: Side-by-side comparison of **ID Token**, **Access Token**, and **Refresh Token** with live expiry countdowns, active PKCE/flow parameters, decoded claims, and **Verify vs. JWKS** cryptographic signature checks (`RS256`/`RS384`/`RS512`/`ES256`/`ES384`/`ES512`) linked directly to the captured JWKS entry.

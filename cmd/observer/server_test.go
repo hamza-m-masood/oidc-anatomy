@@ -86,8 +86,9 @@ func TestJWTVerifyProxyRelaysToClient(t *testing.T) {
 	dead := httptest.NewServer(http.NotFoundHandler())
 	deadURL := dead.URL
 	dead.Close()
-	proxyDead := JWTVerifyProxy(deadURL, &http.Client{})
-	resp2, err := http.Post(httptest.NewServer(proxyDead).URL, "application/json", strings.NewReader(`{}`))
+	deadProxy := httptest.NewServer(JWTVerifyProxy(deadURL, &http.Client{}))
+	defer deadProxy.Close()
+	resp2, err := http.Post(deadProxy.URL, "application/json", strings.NewReader(`{}`))
 	if err != nil {
 		t.Fatalf("proxy post 2: %v", err)
 	}

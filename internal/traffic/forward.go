@@ -13,32 +13,37 @@ import (
 	"time"
 )
 
-// IngestPath is the observer endpoint forwarded entries are POSTed to.
+// IngestPath is the observer endpoint that forwarded entries are POSTed to.
 const IngestPath = "/internal/entries"
 
-// Forwarder streams captured recorder entries to a Traffic Observer server.
-// It runs on its own goroutine and never blocks the OAuth flow: while the
-// observer is unreachable, pushes fail silently and catch up once it returns.
+// Forwarder ships every exchange captured by a TrafficRecorder to the
+// standalone Traffic Observer server (cmd/observer) — the page you watch in
+// your second browser tab.
 //
-// Protocol: each flush POSTs every entry that has not yet been delivered in
-// its Completed form (forwarded captures arrive twice - once in-flight from
-// Begin, once completed). The observer upserts by ID, so redelivery is safe.
+// It works in three steps:
+//
+//  1. The TrafficRecorder pings us whenever an exchange is captured (when it
+//     starts) or finishes (when it completes).
+//  2. On every ping we POST the not-yet-delivered entries to the observer's
+//     ingest endpoint.
+//  3. The observer stores entries by ID, so an entry is expected to arrive
+//     twice: once while still in flight, and once completed.
+//
+// Nothing here may block or break the OAuth flow itself. The Forwarder runs
+// on its own goroutine, and if the observer is down we simply retry on the
+// next tick — captured traffic is never lost, just delayed.
 type Forwarder struct {
-	recorder *TrafficRecorder
-	endpoint string
-	client   *http.Client
+	recorder *TrafficRecorder // where the captured entries live
+	endpoint string           // full URL of the observer's ingest endpoint
+	client   *http.Client     // HTTP client used for the POSTs
 
-	mu      sync.Mutex
-	sentIDs map[int64]bool
-
-	updates   <-chan struct{}
-	unsub     func()
-	lastWarn  time.Time
-	failedLog bool
+	mu       sync.Mutex     // guards the two fields below
+	sentIDs  map[int64]bool // IDs of completed entries already delivered
+	lastWarn time.Time      // rate-limits the "observer unreachable" log line
 }
 
-// NewForwarder creates a Forwarder targeting observerBaseURL (for example
-// http://localhost:4000). A nil client gets a short-timeout default.
+// NewForwarder creates a Forwarder targeting observerBaseURL, for example
+// "http://localhost:4000". A nil client falls back to a short-timeout default.
 func NewForwarder(recorder *TrafficRecorder, observerBaseURL string, client *http.Client) *Forwarder {
 	if client == nil {
 		client = &http.Client{Timeout: 3 * time.Second}
@@ -51,56 +56,59 @@ func NewForwarder(recorder *TrafficRecorder, observerBaseURL string, client *htt
 	}
 }
 
-// Run blocks until ctx is cancelled, forwarding entries as they are captured.
+// Run blocks, forwarding entries as they are captured, until ctx is cancelled.
 func (f *Forwarder) Run(ctx context.Context) {
-	f.updates, f.unsub = f.recorder.Subscribe()
-	defer f.unsub()
+	// The recorder pings this channel whenever an entry is added or updated.
+	updates, stop := f.recorder.Subscribe()
+	defer stop()
 
-	f.flush()
-	ticker := time.NewTicker(750 * time.Millisecond)
+	// Wake up once a second as well, so we also notice events that happened
+	// while we were busy POSTing, or an observer that just came back up.
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
+	f.flush(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case _, open := <-f.updates:
-			if !open {
-				return
-			}
-			f.flush()
+		case <-updates:
+			f.flush(ctx)
 		case <-ticker.C:
-			f.flush()
+			f.flush(ctx)
 		}
 	}
 }
 
-func (f *Forwarder) flush() {
+// flush POSTs every entry that still needs delivering. An entry is delivered
+// while it is in flight, and one final time when it completes — after which
+// it is marked as sent and never leaves the client again.
+func (f *Forwarder) flush(ctx context.Context) {
 	entries := f.recorder.List()
 
 	f.mu.Lock()
-	batch := make([]TrafficEntry, 0, len(entries))
+	pending := make([]TrafficEntry, 0, len(entries))
 	for _, e := range entries {
 		if f.sentIDs[e.ID] && e.Completed {
-			continue
+			continue // already delivered in its final, completed form
 		}
-		batch = append(batch, e)
+		pending = append(pending, e)
 	}
 	f.mu.Unlock()
 
-	if len(batch) == 0 {
+	if len(pending) == 0 {
 		return
 	}
 
-	payload, err := json.Marshal(map[string]any{"entries": batch})
+	body, err := json.Marshal(map[string]any{"entries": pending})
 	if err != nil {
-		log.Printf("traffic forwarder: marshal entries: %v", err)
+		log.Printf("traffic forwarder: %v", err)
 		return
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, f.endpoint, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.endpoint, bytes.NewReader(body))
 	if err != nil {
-		f.warnOnce(err)
+		log.Printf("traffic forwarder: %v", err)
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -117,27 +125,24 @@ func (f *Forwarder) flush() {
 		return
 	}
 
+	// Delivered. Remember the completed entries so we never resend them.
 	f.mu.Lock()
-	for _, e := range batch {
+	for _, e := range pending {
 		if e.Completed {
 			f.sentIDs[e.ID] = true
 		}
 	}
-	// Opportunistically prune IDs that have already been evicted upstream.
-	if len(f.sentIDs) > 4*DefaultMaxTrafficEntries {
-		live := make(map[int64]bool, len(entries))
-		for _, e := range entries {
-			live[e.ID] = true
-		}
-		for id := range f.sentIDs {
-			if !live[id] {
-				delete(f.sentIDs, id)
-			}
-		}
+	// sentIDs only grows while the process runs, so cap it to keep a
+	// week-long session from leaking memory. Resetting is harmless: the
+	// observer stores entries by ID, so redelivery is always safe.
+	if len(f.sentIDs) > 4096 {
+		f.sentIDs = make(map[int64]bool)
 	}
 	f.mu.Unlock()
 }
 
+// warnOnce logs at most one "observer unreachable" line every 30 seconds, so
+// a down observer cannot flood the client's log.
 func (f *Forwarder) warnOnce(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -145,6 +150,5 @@ func (f *Forwarder) warnOnce(err error) {
 		return
 	}
 	f.lastWarn = time.Now()
-	f.failedLog = true
-	log.Printf("traffic forwarder: observer unreachable at %s: %v (captured entries will sync once it returns)", f.endpoint, err)
+	log.Printf("traffic forwarder: observer unreachable at %s: %v (captured entries sync once it returns)", f.endpoint, err)
 }

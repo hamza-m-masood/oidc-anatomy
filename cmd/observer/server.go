@@ -10,6 +10,14 @@ import (
 	"myapp/internal/traffic"
 )
 
+// ingestBodyLimit caps a single forwarded batch at 32 MiB — far beyond
+// anything the demo client sends, but it stops a runaway client from
+// exhausting the observer's memory.
+const ingestBodyLimit = 32 << 20
+
+// verifyBodyLimit matches the client's own /jwt/verify request cap (1 MiB).
+const verifyBodyLimit = 1 << 20
+
 // IngestHandler accepts forwarded TrafficEntry batches from the OIDC client
 // and stores them in the observer's recorder. Entries arrive twice (once
 // in-flight, once completed), so entries are upserted by ID.
@@ -26,7 +34,7 @@ func IngestHandler(recorder *traffic.TrafficRecorder) http.HandlerFunc {
 		var payload struct {
 			Entries []traffic.TrafficEntry `json:"entries"`
 		}
-		dec := json.NewDecoder(io.LimitReader(r.Body, 32<<20))
+		dec := json.NewDecoder(io.LimitReader(r.Body, ingestBodyLimit))
 		if err := dec.Decode(&payload); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{
 				"error":   "invalid_json",
@@ -55,7 +63,7 @@ func JWTVerifyProxy(clientBaseURL string, client *http.Client) http.HandlerFunc 
 			return
 		}
 
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		body, err := io.ReadAll(io.LimitReader(r.Body, verifyBodyLimit))
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{
 				"error":   "invalid_body",

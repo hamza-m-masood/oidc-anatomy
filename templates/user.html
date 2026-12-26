@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Session &amp; API Client &mdash; oidc-anatomy</title>
+    <title>oidc-anatomy</title>
     <style>
       * {
         margin: 0;
@@ -89,486 +89,114 @@
         font-size: 0.78rem;
         font-weight: 600;
         white-space: nowrap;
-        transition: background 0.12s ease, border-color 0.12s ease;
+        transition:
+          background 0.12s ease,
+          border-color 0.12s ease;
       }
       .btn-secondary:hover {
         background: #f2f1ed;
         border-color: #a8a497;
       }
-      .api-panel {
-        width: 100%;
+      /* --- profile page --- */
+      .page-shell {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 2rem 1.5rem 3rem;
+      }
+      .profile-card {
         background: #ffffff;
         border: 1px solid #e2e0d8;
-        border-radius: 6px;
-        overflow: hidden;
-      }
-      .api-panel-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.65rem;
-        padding: 0.6rem 1.15rem;
-        background: #faf9f6;
-        border-bottom: 1px solid #e2e0d8;
-      }
-      .ws-tabs {
-        display: inline-flex;
-        padding: 2px;
-        background: #eceae3;
-        border: 1px solid #d6d3c9;
-        border-radius: 5px;
-        gap: 2px;
-      }
-      .ws-tab {
-        cursor: pointer;
-        border: none;
-        background: transparent;
-        color: #57554d;
-        padding: 0.28rem 0.72rem;
-        border-radius: 4px;
-        font-size: 0.78rem;
-        font-weight: 600;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        transition: background 0.12s ease, color 0.12s ease;
-      }
-      .ws-tab:hover {
-        color: #1c1b18;
-      }
-      .ws-tab.active {
-        background: #ffffff;
-        color: #1c1b18;
-        box-shadow: 0 1px 2px rgba(28, 27, 24, 0.08);
-      }
-      .ws-tab-pill {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.68rem;
-        font-weight: 600;
-        padding: 0.04rem 0.36rem;
-        border-radius: 3px;
-        background: #efeee9;
-        color: #57554d;
-      }
-      .ws-tab.active .ws-tab-pill {
-        background: #eceae3;
-        color: #1c1b18;
-      }
-      .api-subtitle {
-        font-size: 0.76rem;
-        color: #57554d;
-      }
-      .api-subtitle code {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.72rem;
-        color: #1c1b18;
-        background: #efeee9;
-        padding: 0.08rem 0.32rem;
-        border-radius: 3px;
-      }
-      .ws-pane {
-        display: none;
-      }
-      .ws-pane.active {
-        display: block;
-      }
-      .api-panel-body {
-        padding: 0.85rem 1.15rem;
+        border-radius: 8px;
+        padding: 2rem 2rem;
         display: flex;
         flex-direction: column;
-        gap: 0.9rem;
+        gap: 1.4rem;
       }
-      .section-label {
-        font-size: 0.69rem;
+      .profile-head {
+        display: flex;
+        align-items: center;
+        gap: 1.1rem;
+      }
+      .profile-avatar {
+        width: 72px;
+        height: 72px;
+        border-radius: 10px;
+        object-fit: cover;
+        border: 1px solid #e2e0d8;
+      }
+      .profile-avatar-fallback {
+        width: 72px;
+        height: 72px;
+        border-radius: 10px;
+        border: 1px solid #e2e0d8;
+        background: #6f5cc4;
+        color: #ffffff;
+        font-size: 1.9rem;
         font-weight: 700;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        color: #716e66;
-        margin-bottom: 0.45rem;
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
+        justify-content: center;
       }
-      .section-divider {
-        border-top: 1px solid #eceae3;
-        padding-top: 0.8rem;
-      }
-      .btn-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: 0.55rem;
-      }
-      .api-btn {
-        cursor: pointer;
-        padding: 0.58rem 0.76rem;
-        border-radius: 5px;
-        border: 1px solid #d6d3c9;
-        background: #ffffff;
-        color: #1c1b18;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.77rem;
-        font-weight: 600;
-        text-align: left;
-        text-decoration: none;
-        display: block;
-        transition: background 0.12s ease, border-color 0.12s ease;
-      }
-      .api-btn:hover {
-        background: #f6f5f2;
-        border-color: #1c1b18;
-      }
-      .api-btn:active {
-        background: #eceae3;
-      }
-      .api-btn:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-      .api-btn span {
-        display: block;
-        font-family:
-          -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-        font-weight: 400;
-        font-size: 0.73rem;
-        color: #57554d;
-        margin-top: 0.18rem;
-      }
-      .api-btn.danger:hover {
-        border-color: #b91c1c;
-        background: #fef2f2;
-      }
-      .api-btn.warn:hover {
-        border-color: #b45309;
-        background: #fffbeb;
-      }
-      .api-btn.accent:hover {
-        border-color: #1d4ed8;
-        background: #eff6ff;
-      }
-      .relogin-strip {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.45rem;
-        margin-top: 0.6rem;
-      }
-      .relogin-label {
-        font-size: 0.73rem;
-        color: #716e66;
-        margin-right: 0.15rem;
-      }
-      .relogin-link {
-        display: inline-flex;
-        align-items: center;
-        padding: 0.24rem 0.58rem;
-        border-radius: 4px;
-        border: 1px solid #d6d3c9;
-        background: #faf9f6;
-        color: #1c1b18;
-        text-decoration: none;
-        font-size: 0.73rem;
-        font-weight: 500;
-        transition: background 0.12s ease, border-color 0.12s ease;
-      }
-      .relogin-link:hover {
-        background: #efeee9;
-        border-color: #1c1b18;
-      }
-      .relogin-link.warn:hover {
-        border-color: #b45309;
-        color: #92400e;
-        background: #fffbeb;
-      }
-      .relogin-link.danger:hover {
-        border-color: #b91c1c;
-        color: #991b1b;
-        background: #fef2f2;
-      }
-      .api-status-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.55rem;
-        padding: 0.5rem 1.15rem;
-        background: #faf9f6;
-        border-top: 1px solid #eceae3;
-        font-size: 0.78rem;
-        color: #57554d;
-      }
-      .api-status-bar.error {
-        background: #fef2f2;
-        border-top-color: #fecaca;
-        color: #991b1b;
-      }
-      .badge {
-        display: inline-block;
-        padding: 0.12rem 0.48rem;
-        border-radius: 4px;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      .profile-hello {
+        font-size: 1.45rem;
         font-weight: 700;
-        font-size: 0.7rem;
-        background: #eceae3;
-        border: 1px solid #d6d3c9;
-        color: #3f3d37;
-      }
-      .badge.ok {
-        background: #ecfdf3;
-        border-color: #bbf7d0;
-        color: #15803d;
-      }
-      .badge.warn {
-        background: #fefce8;
-        border-color: #f3d98b;
-        color: #a16207;
-      }
-      .badge.err {
-        background: #fef2f2;
-        border-color: #fecaca;
-        color: #b91c1c;
-      }
-      .badge.blue {
-        background: #eff6ff;
-        border-color: #bfdbfe;
-        color: #1d4ed8;
-      }
-
-      /* Session & Tokens Inspector */
-      .tok-flow-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        padding: 0.6rem 0.8rem;
-        background: #faf9f6;
-        border: 1px solid #e2e0d8;
-        border-radius: 5px;
-      }
-      .tok-flow-chips {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.4rem;
-      }
-      .tok-pkce-details {
-        width: 100%;
-        border: 1px solid #e2e0d8;
-        border-radius: 5px;
-        background: #ffffff;
-        overflow: hidden;
-      }
-      .tok-pkce-details summary {
-        cursor: pointer;
-        padding: 0.45rem 0.75rem;
-        background: #faf9f6;
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: #3f3d37;
-      }
-      .tok-kv {
-        width: 100%;
-        border-collapse: collapse;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.72rem;
-      }
-      .tok-kv tr {
-        border-top: 1px solid #eceae3;
-      }
-      .tok-kv td {
-        padding: 0.34rem 0.75rem;
-        word-break: break-all;
-        vertical-align: top;
-      }
-      .tok-kv td:first-child {
-        width: 170px;
-        color: #57554d;
-        background: #faf9f6;
-        font-weight: 600;
-      }
-      .tok-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.75rem;
-      }
-      @media (max-width: 1020px) {
-        .tok-grid {
-          grid-template-columns: 1fr;
-        }
-      }
-      .tok-card {
-        border: 1px solid #e2e0d8;
-        border-radius: 5px;
-        background: #ffffff;
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        overflow: hidden;
-      }
-      .tok-card-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.4rem;
-        padding: 0.55rem 0.75rem;
-        background: #faf9f6;
-        border-bottom: 1px solid #e2e0d8;
-      }
-      .tok-card-title {
-        font-size: 0.8rem;
-        font-weight: 650;
+        letter-spacing: -0.01em;
         color: #1c1b18;
       }
-      .tok-card-body {
-        padding: 0.7rem 0.75rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.55rem;
-        font-size: 0.76rem;
-        flex: 1;
-      }
-      .tok-meta-list {
-        display: grid;
-        grid-template-columns: 74px minmax(0, 1fr);
-        gap: 0.25rem 0.5rem;
-        font-size: 0.73rem;
-      }
-      .tok-meta-list dt {
+      .profile-sub {
+        font-size: 0.85rem;
         color: #716e66;
+        margin-top: 0.15rem;
+      }
+      .profile-claims {
+        border-top: 1px solid #efeee9;
+        padding-top: 1.1rem;
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 0.45rem 1.2rem;
+        font-size: 0.82rem;
+        margin: 0;
+      }
+      .profile-claims dt {
+        color: #838076;
         font-weight: 600;
       }
-      .tok-meta-list dd {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.71rem;
+      .profile-claims dd {
         color: #1c1b18;
         word-break: break-all;
+        margin: 0;
       }
-      .tok-actions {
+      .profile-claims code {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        background: #efeee9;
+        padding: 0.1rem 0.35rem;
+        border-radius: 4px;
+        font-size: 0.78rem;
+      }
+      .profile-links {
+        border-top: 1px solid #efeee9;
+        padding-top: 1.2rem;
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        gap: 0.4rem;
+        gap: 0.7rem;
       }
-      .tok-btn {
-        cursor: pointer;
-        border: 1px solid #cbc8be;
-        background: #ffffff;
-        color: #1c1b18;
-        padding: 0.26rem 0.58rem;
-        border-radius: 4px;
-        font-size: 0.72rem;
-        font-weight: 600;
-        text-decoration: none;
+      .btn {
         display: inline-flex;
         align-items: center;
-        transition: background 0.12s ease, border-color 0.12s ease;
-      }
-      .tok-btn:hover {
-        background: #f2f1ed;
-        border-color: #1c1b18;
-      }
-      .tok-btn:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-      .tok-btn.primary {
+        gap: 0.4rem;
+        padding: 0.5rem 1rem;
         background: #1c1b18;
         color: #ffffff;
-        border-color: #1c1b18;
+        text-decoration: none;
+        border: 1px solid #1c1b18;
+        border-radius: 5px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        white-space: nowrap;
+        transition: background 0.12s ease;
       }
-      .tok-btn.primary:hover {
+      .btn:hover {
         background: #33312b;
-      }
-      .tok-pre {
-        margin: 0;
-        padding: 0.55rem 0.65rem;
-        background: #faf9f6;
-        border: 1px solid #eceae3;
-        border-radius: 4px;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.69rem;
-        line-height: 1.5;
-        max-height: 220px;
-        overflow: auto;
-        white-space: pre-wrap;
-        word-break: break-word;
-        color: #1c1b18;
-      }
-      .tok-verify-box {
-        padding: 0.48rem 0.6rem;
-        border-radius: 4px;
-        border: 1px solid #e2e0d8;
-        background: #faf9f6;
-        font-size: 0.72rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.35rem;
-      }
-      .tok-verify-box.ok {
-        background: #ecfdf3;
-        border-color: #bbf7d0;
-        color: #14532d;
-      }
-      .tok-verify-box.warn {
-        background: #fefce8;
-        border-color: #f3d98b;
-        color: #854d0e;
-      }
-      .tok-verify-box.err {
-        background: #fef2f2;
-        border-color: #fecaca;
-        color: #991b1b;
-      }
-      .tok-verify-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.35rem;
-      }
-      .tok-details {
-        border: 1px solid #eceae3;
-        border-radius: 4px;
-        overflow: hidden;
-      }
-      .tok-details summary {
-        cursor: pointer;
-        padding: 0.36rem 0.58rem;
-        background: #faf9f6;
-        font-size: 0.72rem;
-        font-weight: 600;
-        color: #3f3d37;
-      }
-      .tok-details-body {
-        padding: 0.5rem;
-        border-top: 1px solid #eceae3;
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-      }
-      .tok-history {
-        width: 100%;
-        border-collapse: collapse;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.69rem;
-        border: 1px solid #eceae3;
-      }
-      .tok-history th,
-      .tok-history td {
-        padding: 0.3rem 0.45rem;
-        border-bottom: 1px solid #eceae3;
-        text-align: left;
-      }
-      .tok-history th {
-        background: #faf9f6;
-        color: #716e66;
-        font-weight: 600;
-      }
-      .tok-muted {
-        color: #716e66;
-        font-size: 0.74rem;
-        line-height: 1.45;
       }
     </style>
   </head>
@@ -591,693 +219,56 @@
     </header>
 
     <main class="page-shell">
-      <section class="api-panel">
-        <div class="api-panel-head">
-          <div class="ws-tabs" role="tablist" aria-label="Workspace view">
-            <button type="button" class="ws-tab active" data-pane="api-lab" role="tab" aria-selected="true">
-              API &amp; Attack Lab
-            </button>
-            <button type="button" class="ws-tab" data-pane="session-tokens" role="tab" aria-selected="false">
-              Session &amp; Tokens
-              <span id="tok-countdown-pill" class="ws-tab-pill">--</span>
-            </button>
-          </div>
-          <p class="api-subtitle">
-            Target <code>{{.api_base_url}}</code> via Go server using the <code>HttpOnly</code> session
-          </p>
-        </div>
-
-        <!-- Pane 1: API & Attack Lab -->
-        <div id="pane-api-lab" class="ws-pane active">
-          <div class="api-panel-body">
-            <div>
-              <div class="section-label">Protected Resource API</div>
-              <div class="btn-grid">
-                <button type="button" class="api-btn" data-target="public">
-                  GET /api/public
-                  <span>Public endpoint &mdash; no token sent</span>
-                </button>
-                <button type="button" class="api-btn" data-target="private">
-                  GET /api/private
-                  <span>Protected &mdash; sends session access token</span>
-                </button>
-                <button type="button" class="api-btn" data-target="private-scoped">
-                  GET /api/private-scoped
-                  <span>Requires scope: {{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}}</span>
-                </button>
-                <button type="button" class="api-btn danger" data-target="private-no-token">
-                  GET /api/private (no token)
-                  <span>Demonstrates 401 missing_token</span>
-                </button>
-                <button type="button" class="api-btn danger" data-target="private-tampered">
-                  GET /api/private (tampered)
-                  <span>Demonstrates 401 invalid_token</span>
-                </button>
-              </div>
+      <section class="profile-card">
+        <div class="profile-head">
+          {{if .picture}}
+          <img class="profile-avatar" src="{{.picture}}" alt="Profile picture" />
+          {{else}}
+          <div class="profile-avatar-fallback">{{if .name}}{{slice .name 0 1}}{{else}}?{{end}}</div>
+          {{end}}
+          <div>
+            <div class="profile-hello">Hello, {{if .name}}{{.name}}{{else}}{{.nickname}}{{end}} &#128075;</div>
+            <div class="profile-sub">
+              You are signed in. This page is rendered from the verified profile claims the
+              client stored in its server-side session &mdash; the browser holds no tokens.
             </div>
-
-            <div class="section-divider">
-              <div class="section-label">Token Lifecycle &amp; OAuth Failure Scenarios</div>
-              <div class="btn-grid">
-                <button type="button" id="btn-refresh-token" class="api-btn accent">
-                  POST /oauth/refresh
-                  <span id="btn-refresh-sub">Exchange refresh_token for a new access_token</span>
-                </button>
-                <button type="button" id="btn-replay-code" class="api-btn danger">
-                  POST /oauth/replay-code
-                  <span>Replay consumed authorization code &rarr; invalid_grant</span>
-                </button>
-              </div>
-              <div class="relogin-strip">
-                <span class="relogin-label">Re-login scenarios:</span>
-                <a class="relogin-link" href="/login?pkce=1&offline_access=1">PKCE + offline_access</a>
-                <a class="relogin-link" href="/login">Standard (no PKCE)</a>
-                <a class="relogin-link warn" href="/login?pkce=1&omit_audience=1">Omit audience (opaque token)</a>
-                <a class="relogin-link warn" href="/login?pkce=1&drop_scope=1">Drop {{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} (403)</a>
-                <a class="relogin-link danger" href="/login?pkce=1&break_state=1">Break state (CSRF 400)</a>
-              </div>
-            </div>
-          </div>
-
-          <div id="api-status-bar" class="api-status-bar">
-            <span id="status-badge" class="badge">Ready</span>
-            <span id="request-info">Pick a scenario to trigger a backchannel call and inspect the raw exchange below.</span>
           </div>
         </div>
 
-        <!-- Pane 2: Session & Tokens -->
-        <div id="pane-session-tokens" class="ws-pane">
-          <div id="tok-panel-body" class="api-panel-body">
-            <p class="tok-muted">Loading session token state...</p>
-          </div>
+        <dl class="profile-claims">
+          <dt>Name</dt>
+          <dd>{{if .name}}{{.name}}{{else}}&mdash;{{end}}</dd>
+          <dt>Email</dt>
+          <dd>{{if .email}}{{.email}}{{else}}&mdash;{{end}}</dd>
+          {{if .nickname}}
+          <dt>Nickname</dt>
+          <dd>@{{.nickname}}</dd>
+          {{end}}
+          {{if .provider_host}}
+          <dt>OIDC Provider</dt>
+          <dd><code>{{.provider_host}}</code></dd>
+          {{end}}
+          {{if .audience}}
+          <dt>Audience</dt>
+          <dd><code>{{.audience}}</code></dd>
+          {{end}}
+          {{if .required_scope}}
+          <dt>Required scope</dt>
+          <dd><code>{{.required_scope}}</code></dd>
+          {{end}}
+          <dt>Protected API</dt>
+          <dd><code>{{.api_base_url}}</code></dd>
+        </dl>
+
+        <div class="profile-links">
+          <a class="btn" href="/lab">Open the API &amp; Attack Lab &rarr;</a>
+          {{if .observer_url}}
+          <a class="btn-secondary" href="{{.observer_url}}" target="_blank" rel="noopener">
+            Watch live traffic (Traffic Observer)
+          </a>
+          {{end}}
         </div>
       </section>
-
     </main>
-
-    <script>
-      (function () {
-        const statusBarEl = document.getElementById("api-status-bar");
-        const badgeEl = document.getElementById("status-badge");
-        const infoEl = document.getElementById("request-info");
-        const refreshBtn = document.getElementById("btn-refresh-token");
-        const refreshSubEl = document.getElementById("btn-refresh-sub");
-        const replayBtn = document.getElementById("btn-replay-code");
-        const tokBodyEl = document.getElementById("tok-panel-body");
-        const tokCountdownPill = document.getElementById("tok-countdown-pill");
-
-        let sessionState = null;
-        let countdownTimer = null;
-
-        function escapeHtml(value) {
-          return String(value ?? "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;");
-        }
-
-        function badgeClass(code) {
-          if (code >= 200 && code < 300) return "badge ok";
-          if (code === 403) return "badge warn";
-          if (code >= 400) return "badge err";
-          return "badge";
-        }
-
-        function setStatus(status, badgeText, message, isErr) {
-          statusBarEl.className = isErr ? "api-status-bar error" : "api-status-bar";
-          badgeEl.className = typeof status === "number" ? badgeClass(status) : "badge";
-          badgeEl.textContent = badgeText;
-          infoEl.textContent = message;
-        }
-
-        function base64UrlDecode(segment) {
-          const pad = segment.length % 4 === 0 ? "" : "=".repeat(4 - (segment.length % 4));
-          const normalized = segment.replace(/-/g, "+").replace(/_/g, "/") + pad;
-          const binary = atob(normalized);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          return new TextDecoder().decode(bytes);
-        }
-
-        function tryDecodeJWT(token) {
-          if (typeof token !== "string") return null;
-          const parts = token.split(".");
-          if (parts.length !== 3 || parts.some((p) => !p)) return null;
-          try {
-            const header = JSON.parse(base64UrlDecode(parts[0]));
-            const payload = JSON.parse(base64UrlDecode(parts[1]));
-            if (!header || typeof header !== "object" || !payload || typeof payload !== "object") {
-              return null;
-            }
-            return { header, payload };
-          } catch {
-            return null;
-          }
-        }
-
-        function formatCountdown(targetUnixMs) {
-          if (!targetUnixMs) return "Unknown";
-          const diffSec = Math.floor((targetUnixMs - Date.now()) / 1000);
-          if (diffSec <= 0) {
-            const ago = Math.abs(diffSec);
-            if (ago < 60) return "Expired " + ago + "s ago";
-            const m = Math.floor(ago / 60);
-            const s = ago % 60;
-            return "Expired " + m + "m " + s + "s ago";
-          }
-          const h = Math.floor(diffSec / 3600);
-          const m = Math.floor((diffSec % 3600) / 60);
-          const s = diffSec % 60;
-          if (h > 0) return h + "h " + m + "m " + s + "s";
-          if (m > 0) return m + "m " + s + "s";
-          return s + "s";
-        }
-
-        function tokenExpiryMs(decoded, fallbackIso) {
-          if (decoded && typeof decoded.payload.exp === "number") {
-            return decoded.payload.exp * 1000;
-          }
-          if (fallbackIso) {
-            const parsed = Date.parse(fallbackIso);
-            if (!Number.isNaN(parsed)) return parsed;
-          }
-          return 0;
-        }
-
-        function maskToken(tok) {
-          if (!tok) return "";
-          if (tok.length <= 16) return tok;
-          return tok.slice(0, 10) + "..." + tok.slice(-8) + " (" + tok.length + " chars)";
-        }
-
-        function copyText(btn, text) {
-          if (!navigator.clipboard || !text) return;
-          const prev = btn.textContent;
-          navigator.clipboard.writeText(text).then(() => {
-            btn.textContent = "Copied";
-            setTimeout(() => {
-              btn.textContent = prev;
-            }, 1200);
-          });
-        }
-
-        // Workspace tab switching
-        const tabBtns = document.querySelectorAll(".ws-tab");
-        tabBtns.forEach((tab) => {
-          tab.addEventListener("click", () => {
-            const paneId = tab.dataset.pane;
-            tabBtns.forEach((b) => {
-              const active = b === tab;
-              b.classList.toggle("active", active);
-              b.setAttribute("aria-selected", active ? "true" : "false");
-            });
-            document.querySelectorAll(".ws-pane").forEach((pane) => {
-              pane.classList.toggle("active", pane.id === "pane-" + paneId);
-            });
-            if (paneId === "session-tokens") {
-              loadSessionTokens();
-            }
-          });
-        });
-
-        // Resource API buttons
-        document.querySelectorAll(".api-btn[data-target]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const target = btn.dataset.target;
-            setStatus(null, "Calling...", "Sending backchannel request via Go web client...", false);
-            try {
-              const res = await fetch("/call-api?target=" + encodeURIComponent(target), {
-                method: "POST",
-              });
-              const data = await res.json();
-              const status = data.status_code || res.status;
-              if (data.error && data.message) {
-                setStatus(status, data.status_text || String(status), data.message, true);
-              } else if (data.request) {
-                setStatus(
-                  status,
-                  data.status_text || String(status),
-                  data.request.method +
-                    " " +
-                    data.request.url +
-                    " (" +
-                    data.request.token_mode +
-                    ") — inspect full request & response below.",
-                  false
-                );
-              } else {
-                setStatus(
-                  status,
-                  data.status_text || String(status),
-                  "Completed — inspect full request & response below.",
-                  false
-                );
-              }
-            } catch (err) {
-              setStatus(500, "Error", String(err), true);
-            } finally {
-            }
-          });
-        });
-
-        async function runRefreshToken() {
-          setStatus(null, "Refreshing...", "Sending grant_type=refresh_token to the OIDC token endpoint...", false);
-          if (refreshBtn) refreshBtn.disabled = true;
-          try {
-            const res = await fetch("/oauth/refresh", { method: "POST" });
-            const data = await res.json();
-            if (!res.ok) {
-              setStatus(res.status, "HTTP " + res.status, data.message || data.error || "Refresh failed", true);
-            } else {
-              const rot = data.rotated
-                ? "Refresh token ROTATED by the provider."
-                : "Refresh token reused (rotation not enabled or unchanged).";
-              setStatus(
-                200,
-                "200 Refreshed",
-                "Refresh #" + data.refresh_count + " succeeded — " + rot + " Inspect the backchannel token request below.",
-                false
-              );
-              await loadSessionTokens();
-            }
-          } catch (err) {
-            setStatus(500, "Error", String(err), true);
-          } finally {
-            if (refreshBtn) refreshBtn.disabled = false;
-          }
-        }
-
-        if (refreshBtn) {
-          refreshBtn.addEventListener("click", runRefreshToken);
-        }
-
-        if (replayBtn) {
-          replayBtn.addEventListener("click", async () => {
-            setStatus(null, "Replaying...", "Re-sending consumed authorization code to the OIDC token endpoint...", false);
-            replayBtn.disabled = true;
-            try {
-              const res = await fetch("/oauth/replay-code", { method: "POST" });
-              const data = await res.json();
-              const status = data.status_code || res.status;
-              setStatus(
-                status,
-                data.status_text || "HTTP " + status,
-                data.message || data.error || "Replay completed — inspect the backchannel token request below.",
-                Boolean(data.rejected) || status >= 400
-              );
-            } catch (err) {
-              setStatus(500, "Error", String(err), true);
-            } finally {
-              replayBtn.disabled = false;
-            }
-          });
-        }
-
-        function renderVerifyBoxHTML(result) {
-          const cls = result.valid
-            ? result.expired
-              ? "tok-verify-box warn"
-              : "tok-verify-box ok"
-            : "tok-verify-box err";
-          const title = result.valid
-            ? result.expired
-              ? "Signature valid (expired)"
-              : "Signature verified"
-            : result.opaque
-              ? "Opaque token (not a JWT)"
-              : "Verification failed";
-          const jump = result.jwks_entry_id
-            ? '<button type="button" class="tok-btn tok-jump-jwks" data-entry-id="' +
-              escapeHtml(result.jwks_entry_id) +
-              '">Inspect JWKS (#' +
-              escapeHtml(result.jwks_entry_id) +
-              ")</button>"
-            : "";
-          const keyMeta = [];
-          if (result.alg) keyMeta.push("alg=" + result.alg);
-          if (result.matched_key) {
-            keyMeta.push("kty=" + result.matched_key.kty);
-            if (result.matched_key.key_bits) keyMeta.push(result.matched_key.key_bits + "-bit");
-            if (result.matched_key.crv) keyMeta.push(result.matched_key.crv);
-            if (result.matched_key.kid) keyMeta.push("kid=" + result.matched_key.kid);
-          } else if (result.kid) {
-            keyMeta.push("kid=" + result.kid);
-          }
-          return (
-            '<div class="' +
-            cls +
-            '">' +
-            '<div class="tok-verify-head"><strong>' +
-            escapeHtml(title) +
-            "</strong>" +
-            jump +
-            "</div>" +
-            "<div>" +
-            escapeHtml(result.reason || "") +
-            "</div>" +
-            (keyMeta.length > 0
-              ? '<div style="font-family:ui-monospace,Menlo,monospace;font-size:0.68rem;color:#57554d;">' +
-                escapeHtml(keyMeta.join(" · ")) +
-                "</div>"
-              : "") +
-            "</div>"
-          );
-        }
-
-        function formatAud(aud) {
-          if (Array.isArray(aud)) return aud.join(", ");
-          if (typeof aud === "string") return aud;
-          return "(none)";
-        }
-
-        function renderJWTTokenCard(kind, title, rawToken, fallbackExpIso, scopeFallback) {
-          if (!rawToken) {
-            return (
-              '<article class="tok-card">' +
-              '<div class="tok-card-head"><span class="tok-card-title">' +
-              escapeHtml(title) +
-              '</span><span class="badge">Not issued</span></div>' +
-              '<div class="tok-card-body"><p class="tok-muted">No token present in the current session.</p></div>' +
-              "</article>"
-            );
-          }
-
-          const decoded = tryDecodeJWT(rawToken);
-          const isJWT = Boolean(decoded);
-          const expMs = tokenExpiryMs(decoded, fallbackExpIso);
-          const audVal = isJWT ? formatAud(decoded.payload.aud) : "(opaque — readable only by the OIDC provider)";
-          const scpClaim = isJWT && decoded.payload.scp
-            ? (Array.isArray(decoded.payload.scp) ? decoded.payload.scp.join(" ") : String(decoded.payload.scp))
-            : "";
-          const scopeVal =
-            (isJWT && typeof decoded.payload.scope === "string" && decoded.payload.scope) ||
-            scpClaim ||
-            scopeFallback ||
-            "(none)";
-          const algVal = isJWT ? decoded.header.alg || "?" : "opaque";
-          const kidVal = isJWT ? decoded.header.kid || "(none)" : "(n/a)";
-          const subVal = isJWT && decoded.payload.sub ? decoded.payload.sub : "(opaque)";
-
-          return (
-            '<article class="tok-card">' +
-            '<div class="tok-card-head">' +
-            '<span class="tok-card-title">' +
-            escapeHtml(title) +
-            "</span>" +
-            (isJWT
-              ? '<span class="badge blue">JWT · ' + escapeHtml(algVal) + "</span>"
-              : '<span class="badge warn">Opaque</span>') +
-            "</div>" +
-            '<div class="tok-card-body">' +
-            '<dl class="tok-meta-list">' +
-            "<dt>Expires</dt><dd><span class=\"tok-exp-live\" data-exp-ms=\"" +
-            escapeHtml(expMs) +
-            '">' +
-            escapeHtml(formatCountdown(expMs)) +
-            "</span></dd>" +
-            "<dt>Audience</dt><dd>" +
-            escapeHtml(audVal) +
-            "</dd>" +
-            (kind === "access"
-              ? "<dt>Scopes</dt><dd>" + escapeHtml(scopeVal) + "</dd>"
-              : "<dt>Subject</dt><dd>" + escapeHtml(subVal) + "</dd>") +
-            "<dt>Key ID</dt><dd>" +
-            escapeHtml(kidVal) +
-            "</dd>" +
-            "</dl>" +
-            '<div class="tok-actions">' +
-            '<button type="button" class="tok-btn primary tok-verify-btn" data-kind="' +
-            escapeHtml(kind) +
-            '">Verify vs. JWKS</button>' +
-            '<button type="button" class="tok-btn tok-copy-btn" data-kind="' +
-            escapeHtml(kind) +
-            '">Copy raw</button>' +
-            "</div>" +
-            '<div class="tok-verify-slot" data-slot="' +
-            escapeHtml(kind) +
-            '"></div>' +
-            (isJWT
-              ? '<details class="tok-details"><summary>Decoded header &amp; claims</summary><div class="tok-details-body">' +
-                '<pre class="tok-pre">' +
-                escapeHtml(JSON.stringify(decoded.header, null, 2)) +
-                "</pre>" +
-                '<pre class="tok-pre">' +
-                escapeHtml(JSON.stringify(decoded.payload, null, 2)) +
-                "</pre>" +
-                "</div></details>"
-              : '<details class="tok-details"><summary>Raw opaque token</summary><div class="tok-details-body"><pre class="tok-pre">' +
-                escapeHtml(rawToken) +
-                "</pre></div></details>") +
-            "</div>" +
-            "</article>"
-          );
-        }
-
-        function renderRefreshCard(state) {
-          const hasRT = Boolean(state.refresh_token);
-          const history = Array.isArray(state.refresh_history) ? state.refresh_history : [];
-          let historyHTML = "";
-          if (history.length > 0) {
-            historyHTML =
-              '<table class="tok-history"><thead><tr><th>Time</th><th>Rotation</th><th>Token</th></tr></thead><tbody>' +
-              history
-                .slice()
-                .reverse()
-                .map((ev) => {
-                  const t = ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : "";
-                  const rot = ev.rotated
-                    ? '<span class="badge blue">Rotated</span>'
-                    : '<span class="badge">Reused</span>';
-                  const preview = ev.new_refresh_token
-                    ? escapeHtml(ev.new_refresh_token.slice(0, 8) + "...")
-                    : "-";
-                  return (
-                    "<tr><td>" +
-                    escapeHtml(t) +
-                    "</td><td>" +
-                    rot +
-                    "</td><td>" +
-                    preview +
-                    "</td></tr>"
-                  );
-                })
-                .join("") +
-              "</tbody></table>";
-          }
-
-          return (
-            '<article class="tok-card">' +
-            '<div class="tok-card-head">' +
-            '<span class="tok-card-title">Refresh Token</span>' +
-            (hasRT
-              ? '<span class="badge ok">Issued · ' + escapeHtml(state.refresh_count || 0) + "× used</span>"
-              : '<span class="badge">Not issued</span>') +
-            "</div>" +
-            '<div class="tok-card-body">' +
-            (hasRT
-              ? '<dl class="tok-meta-list">' +
-                "<dt>Preview</dt><dd>" +
-                escapeHtml(maskToken(state.refresh_token)) +
-                "</dd>" +
-                "<dt>Refreshes</dt><dd>" +
-                escapeHtml(state.refresh_count || 0) +
-                "</dd>" +
-                "<dt>Obtained</dt><dd>" +
-                escapeHtml(state.obtained_at ? new Date(state.obtained_at).toLocaleTimeString() : "-") +
-                "</dd>" +
-                "</dl>" +
-                '<div class="tok-actions">' +
-                '<button type="button" id="tok-refresh-now" class="tok-btn primary">Refresh access token</button>' +
-                '<button type="button" class="tok-btn tok-copy-btn" data-kind="refresh">Copy raw</button>' +
-                "</div>"
-              : '<p class="tok-muted">No <code>refresh_token</code> in session. Providers only issue one when <code>offline_access</code> is requested and allowed for the client/API.</p>' +
-                '<div class="tok-actions">' +
-                '<a class="tok-btn primary" href="/login?pkce=1&offline_access=1">Re-login with offline_access</a>' +
-                "</div>") +
-            historyHTML +
-            "</div>" +
-            "</article>"
-          );
-        }
-
-        function renderSessionTokens(state, jwksEntryID) {
-          if (!state) {
-            tokBodyEl.innerHTML = '<p class="tok-muted">No active token state available. Sign out and sign in again.</p>';
-            return;
-          }
-
-          const opts = state.flow_options || {};
-          const chips = [];
-          chips.push(
-            opts.pkce
-              ? '<span class="badge blue">PKCE S256</span>'
-              : '<span class="badge">No PKCE</span>'
-          );
-          if (opts.offline_access) chips.push('<span class="badge ok">offline_access</span>');
-          if (opts.omit_audience) chips.push('<span class="badge warn">audience omitted</span>');
-          if (opts.drop_scope) chips.push('<span class="badge warn">API scope dropped</span>');
-          if (state.audience) {
-            chips.push('<span class="badge">aud: ' + escapeHtml(state.audience) + "</span>");
-          }
-          if (jwksEntryID) {
-            chips.push(
-              '<button type="button" class="tok-btn tok-jump-jwks" data-entry-id="' +
-                escapeHtml(jwksEntryID) +
-                '">JWKS entry #' +
-                escapeHtml(jwksEntryID) +
-                "</button>"
-            );
-          }
-
-          const pkceRows = [];
-          if (state.code_challenge) {
-            pkceRows.push("<tr><td>code_challenge (S256)</td><td>" + escapeHtml(state.code_challenge) + "</td></tr>");
-          }
-          if (state.code_verifier) {
-            pkceRows.push("<tr><td>code_verifier (secret)</td><td>" + escapeHtml(state.code_verifier) + "</td></tr>");
-          }
-          if (state.requested_scope) {
-            pkceRows.push("<tr><td>requested scope</td><td>" + escapeHtml(state.requested_scope) + "</td></tr>");
-          }
-          if (state.scope) {
-            pkceRows.push("<tr><td>granted scope</td><td>" + escapeHtml(state.scope) + "</td></tr>");
-          }
-          if (state.state_sent) {
-            pkceRows.push("<tr><td>state parameter</td><td>" + escapeHtml(state.state_sent) + "</td></tr>");
-          }
-
-          const pkceDetailsHTML =
-            pkceRows.length > 0
-              ? '<details class="tok-pkce-details"><summary>Authorization flow &amp; PKCE parameters</summary><table class="tok-kv"><tbody>' +
-                pkceRows.join("") +
-                "</tbody></table></details>"
-              : "";
-
-          tokBodyEl.innerHTML =
-            '<div class="tok-flow-bar">' +
-            '<div class="tok-flow-chips">' +
-            chips.join("") +
-            "</div>" +
-            '<button type="button" id="tok-reload-btn" class="tok-btn">Reload state</button>' +
-            "</div>" +
-            pkceDetailsHTML +
-            '<div class="tok-grid">' +
-            renderJWTTokenCard("id", "ID Token (OIDC)", state.id_token, "", "") +
-            renderJWTTokenCard("access", "Access Token (OAuth 2.0)", state.access_token, state.expires_at, state.scope) +
-            renderRefreshCard(state) +
-            "</div>";
-
-          const reloadBtn = document.getElementById("tok-reload-btn");
-          if (reloadBtn) reloadBtn.addEventListener("click", loadSessionTokens);
-
-          const refreshNowBtn = document.getElementById("tok-refresh-now");
-          if (refreshNowBtn) {
-            refreshNowBtn.addEventListener("click", async () => {
-              refreshNowBtn.disabled = true;
-              refreshNowBtn.textContent = "Refreshing...";
-              await runRefreshToken();
-            });
-          }
-
-          tokBodyEl.querySelectorAll(".tok-copy-btn").forEach((btn) => {
-            btn.addEventListener("click", () => {
-              const kind = btn.dataset.kind;
-              const raw =
-                kind === "id"
-                  ? state.id_token
-                  : kind === "access"
-                    ? state.access_token
-                    : state.refresh_token;
-              copyText(btn, raw);
-            });
-          });
-
-          tokBodyEl.querySelectorAll(".tok-verify-btn").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              const kind = btn.dataset.kind;
-              const raw = kind === "id" ? state.id_token : state.access_token;
-              const slot = tokBodyEl.querySelector('.tok-verify-slot[data-slot="' + kind + '"]');
-              if (!raw || !slot) return;
-              const prev = btn.textContent;
-              btn.disabled = true;
-              btn.textContent = "Verifying...";
-              try {
-                const res = await fetch("/jwt/verify", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ token: raw }),
-                });
-                const data = await res.json();
-                slot.innerHTML = renderVerifyBoxHTML(data);
-                bindJwksJumpButtons(slot);
-              } catch (err) {
-                slot.innerHTML =
-                  '<div class="tok-verify-box err"><strong>Error</strong><div>' +
-                  escapeHtml(String(err)) +
-                  "</div></div>";
-              } finally {
-                btn.disabled = false;
-                btn.textContent = prev;
-              }
-            });
-          });
-
-          bindJwksJumpButtons(tokBodyEl);
-          updateCountdowns();
-        }
-
-        function bindJwksJumpButtons(root) {
-          root.querySelectorAll(".tok-jump-jwks").forEach((btn) => {
-            btn.addEventListener("click", () => {
-              const id = Number(btn.dataset.entryId);
-              if (window.selectTrafficEntry && id) {
-                window.selectTrafficEntry(id);
-              }
-            });
-          });
-        }
-
-        function updateCountdowns() {
-          if (!sessionState) return;
-          const accessDecoded = tryDecodeJWT(sessionState.access_token);
-          const accessExpMs = tokenExpiryMs(accessDecoded, sessionState.expires_at);
-          if (tokCountdownPill) {
-            tokCountdownPill.textContent = accessExpMs ? formatCountdown(accessExpMs) : "active";
-          }
-          tokBodyEl.querySelectorAll(".tok-exp-live").forEach((el) => {
-            const ms = Number(el.dataset.expMs);
-            el.textContent = formatCountdown(ms);
-          });
-        }
-
-        async function loadSessionTokens() {
-          try {
-            const res = await fetch("/session/tokens", { cache: "no-store" });
-            const data = await res.json();
-            if (!res.ok) {
-              tokBodyEl.innerHTML =
-                '<p class="tok-muted">' + escapeHtml(data.message || "Could not load session tokens.") + "</p>";
-              return;
-            }
-            sessionState = data.session || null;
-            if (refreshSubEl && sessionState) {
-              refreshSubEl.textContent = sessionState.refresh_token
-                ? "Exchange refresh_token for a new access_token (used " + (sessionState.refresh_count || 0) + "×)"
-                : "No refresh_token yet — re-login with offline_access below";
-            }
-            renderSessionTokens(sessionState, data.jwks_entry_id || 0);
-            if (!countdownTimer) {
-              countdownTimer = setInterval(updateCountdowns, 1000);
-            }
-          } catch {
-            // ignore transient errors
-          }
-        }
-
-        loadSessionTokens();
-      })();
-    </script>
   </body>
 </html>

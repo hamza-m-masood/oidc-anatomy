@@ -355,42 +355,70 @@ func renderCallbackError(w http.ResponseWriter, status int, data callbackErrorDa
 	}
 }
 
-// UserHandler displays the authenticated user's profile and API demo panel.
+// profilePageData assembles the template data shared by the profile and lab pages.
+func profilePageData(auth *Authenticator, profile map[string]interface{}) map[string]interface{} {
+	reqScope := apiRequiredScope()
+	aud := oidcAudience()
+	providerHost := ""
+	if auth != nil {
+		if auth.RequiredScope != "" {
+			reqScope = auth.RequiredScope
+		}
+		aud = auth.Audience
+		providerHost = auth.ProviderHost()
+	}
+	return map[string]interface{}{
+		"picture":        profile["picture"],
+		"name":           profile["name"],
+		"nickname":       profile["nickname"],
+		"email":          profile["email"],
+		"api_base_url":   apiBaseURL(),
+		"required_scope": reqScope,
+		"audience":       aud,
+		"provider_host":  providerHost,
+		"observer_url":   observerURL(),
+	}
+}
+
+// UserHandler displays the authenticated user's profile page.
 func UserHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		session, _ := store.Get(r, "hamza-session")
-		profile, ok := session.Values["profile"].(map[string]interface{})
+		profile, ok := sessionProfile(r)
 		if !ok {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
 
-		reqScope := apiRequiredScope()
-		aud := oidcAudience()
-		providerHost := ""
-		if auth != nil {
-			if auth.RequiredScope != "" {
-				reqScope = auth.RequiredScope
-			}
-			aud = auth.Audience
-			providerHost = auth.ProviderHost()
-		}
-
-		data := map[string]interface{}{
-			"picture":        profile["picture"],
-			"name":           profile["name"],
-			"nickname":       profile["nickname"],
-			"email":          profile["email"],
-			"api_base_url":   apiBaseURL(),
-			"required_scope": reqScope,
-			"audience":       aud,
-			"provider_host":  providerHost,
-		}
-
+		data := profilePageData(auth, profile)
 		if err := templates.ExecuteTemplate(w, "user.html", data); err != nil {
 			http.Error(w, "Internal error", http.StatusInternalServerError)
 		}
 	}
+}
+
+// LabHandler displays the API & Attack Lab: the client page whose backchannel
+// calls you watch in the Traffic Observer.
+func LabHandler(auth *Authenticator) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		profile, ok := sessionProfile(r)
+		if !ok {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+
+		data := profilePageData(auth, profile)
+		if err := templates.ExecuteTemplate(w, "lab.html", data); err != nil {
+			http.Error(w, "Internal error", http.StatusInternalServerError)
+		}
+	}
+}
+
+// sessionProfile returns the profile claims stored in the browser session, or
+// false when the visitor has not signed in yet.
+func sessionProfile(r *http.Request) (map[string]interface{}, bool) {
+	session, _ := store.Get(r, "hamza-session")
+	profile, ok := session.Values["profile"].(map[string]interface{})
+	return profile, ok
 }
 
 type apiDemoTarget struct {
@@ -523,6 +551,12 @@ func apiBaseURL() string {
 		apiPort = "8080"
 	}
 	return "http://localhost:" + apiPort
+}
+
+// observerURL returns the Traffic Observer address the client forwards to
+// (OBSERVER_URL), or "" when the observer is disabled.
+func observerURL() string {
+	return strings.TrimRight(strings.TrimSpace(os.Getenv("OBSERVER_URL")), "/")
 }
 
 func apiRequiredScope() string {

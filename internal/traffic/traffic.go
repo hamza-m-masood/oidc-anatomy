@@ -572,6 +572,8 @@ func describeExchange(channel ChannelType, path string) string {
 			return "Authorization Callback"
 		case "/user":
 			return "User Page (Post-Login)"
+		case "/lab":
+			return "API & Attack Lab"
 		case "/logout":
 			return "Logout Redirect"
 		default:
