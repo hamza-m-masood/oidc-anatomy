@@ -12,6 +12,30 @@ Separates an **OIDC Web Client** (`:3000`) with a live frontchannel/backchannel 
 
 Works with **any standard OIDC provider** supporting Discovery (`/.well-known/openid-configuration`), including **Keycloak**, **Auth0**, **Okta**, **Microsoft Entra ID**, **Google**, **Amazon Cognito**, and **Dex**.
 
+## Quick start
+
+```bash
+make demo          # fake IdP + client + Observer + protected API, one Ctrl+C to stop
+```
+
+Then open http://localhost:3000, sign in, and watch the traffic land in the
+Observer at http://localhost:4000 — no Auth0 tenant needed (the built-in fake
+IdP in `tools/fake_idp.py` does the whole authorization-code + PKCE dance).
+
+Individual pieces (`make help` lists everything):
+
+```bash
+make client        # just the client on :3000        (reads .env)
+make observer      # just the Traffic Observer on :4000
+make api           # just the protected resource on :8080  (reads .env)
+make idp           # just the fake IdP on :5555
+make test          # go tests + bridge selftest
+```
+
+To run against a real provider, copy `.env.example` to `.env` and use
+`make client` / `make api` (they read `.env`; `make demo`'s fake settings
+never touch it).
+
 ## Architecture
 
 ```

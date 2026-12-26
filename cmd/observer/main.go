@@ -1,6 +1,7 @@
 package main
 
 import (
+	"embed"
 	"encoding/json"
 	"html/template"
 	"log"
@@ -12,6 +13,13 @@ import (
 
 	"myapp/internal/traffic"
 )
+
+// The observer's templates are embedded into the binary, so it renders the
+// same page whether it is run via `go run ./cmd/observer`, `./bin/observer`
+// from the repo root (make demo), or anywhere else.
+//
+//go:embed templates/*.html
+var embeddedTemplates embed.FS
 
 // writeJSON is the observer's small JSON helper (the client has its own).
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -57,7 +65,7 @@ func main() {
 	clientBaseURL := envOr("CLIENT_BASE_URL", "http://localhost:3000")
 
 	recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
-	templates := template.Must(template.ParseGlob("templates/*.html"))
+	templates := template.Must(template.ParseFS(embeddedTemplates, "templates/*.html"))
 
 	mux := http.NewServeMux()
 	mux.Handle("/", uiHandler(templates, clientBaseURL))

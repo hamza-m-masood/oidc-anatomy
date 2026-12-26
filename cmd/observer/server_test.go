@@ -114,11 +114,11 @@ func TestJWTVerifyProxyRelaysToClient(t *testing.T) {
 // TestObserverTemplatesRender verifies the observer UI page renders with the
 // inspector panel, styles and script includes.
 func TestObserverTemplatesRender(t *testing.T) {
-	tmpl, err := template.ParseGlob("templates/*.html")
+	tmpl, err := template.ParseFS(embeddedTemplates, "templates/*.html")
 	if err != nil {
 		t.Fatalf("parse templates: %v", err)
 	}
-	// Mirror main.go's template set-up: only the observer's own templates dir.
+	// Mirror main.go's template set-up: the embedded template dir.
 	var buf bytes.Buffer
 	data := map[string]any{"client_base_url": "http://localhost:3000"}
 	if err := tmpl.ExecuteTemplate(&buf, "index.html", data); err != nil {
