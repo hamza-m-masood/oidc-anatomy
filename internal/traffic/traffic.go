@@ -1,3 +1,6 @@
+// Package traffic records OAuth/OIDC HTTP exchanges (browser frontchannel hops
+// and server-to-server backchannel calls) in memory and can forward them to the
+// standalone Traffic Observer.
 package traffic
 
 import (
@@ -202,15 +205,21 @@ func (tr *TrafficRecorder) Upsert(entry TrafficEntry) {
 		}
 	}
 	if !replaced {
-		tr.entries = append(tr.entries, deepCopyEntry(entry))
-		if len(tr.entries) > tr.maxEntries {
-			drop := len(tr.entries) - tr.maxEntries
-			copy(tr.entries, tr.entries[drop:])
-			tr.entries = tr.entries[:tr.maxEntries]
-		}
+		tr.appendEntryLocked(deepCopyEntry(entry))
 	}
 	tr.notifyLocked()
 	tr.mu.Unlock()
+}
+
+// appendEntryLocked adds an entry and evicts the oldest ones when the recorder
+// is over its maxEntries limit. Callers must hold tr.mu.
+func (tr *TrafficRecorder) appendEntryLocked(entry TrafficEntry) {
+	tr.entries = append(tr.entries, entry)
+	if len(tr.entries) > tr.maxEntries {
+		drop := len(tr.entries) - tr.maxEntries
+		copy(tr.entries, tr.entries[drop:])
+		tr.entries = tr.entries[:tr.maxEntries]
+	}
 }
 
 // Subscribe registers a listener notified whenever entries are added, updated, or cleared.
@@ -236,12 +245,7 @@ func (tr *TrafficRecorder) begin(entry TrafficEntry) int64 {
 	tr.mu.Lock()
 	tr.nextID++
 	entry.ID = tr.nextID
-	tr.entries = append(tr.entries, entry)
-	if len(tr.entries) > tr.maxEntries {
-		drop := len(tr.entries) - tr.maxEntries
-		copy(tr.entries, tr.entries[drop:])
-		tr.entries = tr.entries[:tr.maxEntries]
-	}
+	tr.appendEntryLocked(entry)
 	tr.notifyLocked()
 	tr.mu.Unlock()
 	return entry.ID
@@ -269,6 +273,9 @@ func (tr *TrafficRecorder) notifyLocked() {
 	}
 }
 
+// recordingRoundTripper captures one backchannel request/response pair. The
+// request and response bodies are read (up to maxCaptureBytes) and then
+// restored so the actual HTTP exchange is not affected by the capture.
 type recordingRoundTripper struct {
 	recorder *TrafficRecorder
 	base     http.RoundTripper
@@ -387,47 +394,53 @@ func TrafficStreamHandler(recorder *TrafficRecorder) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
+		streamTraffic(w, r, recorder, flusher)
+	}
+}
 
-		updates, unsubscribe := recorder.Subscribe()
-		defer unsubscribe()
+// streamTraffic sends the initial snapshot, then one snapshot per recorder
+// update until the client disconnects. A ping keeps idle proxies from closing
+// the connection.
+func streamTraffic(w io.Writer, r *http.Request, recorder *TrafficRecorder, flusher http.Flusher) {
+	updates, unsubscribe := recorder.Subscribe()
+	defer unsubscribe()
 
-		sendSnapshot := func() bool {
-			payload, err := json.Marshal(map[string]any{
-				"entries": recorder.List(),
-			})
-			if err != nil {
-				return false
+	if !writeTrafficSnapshot(w, flusher, recorder) {
+		return
+	}
+
+	keepalive := time.NewTicker(25 * time.Second)
+	defer keepalive.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case _, open := <-updates:
+			if !open || !writeTrafficSnapshot(w, flusher, recorder) {
+				return
 			}
-			if _, err := fmt.Fprintf(w, "event: snapshot\ndata: %s\n\n", payload); err != nil {
-				return false
+		case <-keepalive.C:
+			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+				return
 			}
 			flusher.Flush()
-			return true
-		}
-
-		if !sendSnapshot() {
-			return
-		}
-
-		keepalive := time.NewTicker(25 * time.Second)
-		defer keepalive.Stop()
-
-		for {
-			select {
-			case <-r.Context().Done():
-				return
-			case _, open := <-updates:
-				if !open || !sendSnapshot() {
-					return
-				}
-			case <-keepalive.C:
-				if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
-					return
-				}
-				flusher.Flush()
-			}
 		}
 	}
+}
+
+// writeTrafficSnapshot writes one SSE "snapshot" event containing every
+// recorded entry. It returns false when the client can no longer receive it.
+func writeTrafficSnapshot(w io.Writer, flusher http.Flusher, recorder *TrafficRecorder) bool {
+	payload, err := json.Marshal(map[string]any{"entries": recorder.List()})
+	if err != nil {
+		return false
+	}
+	if _, err := fmt.Fprintf(w, "event: snapshot\ndata: %s\n\n", payload); err != nil {
+		return false
+	}
+	flusher.Flush()
+	return true
 }
 
 type restoredReadCloser struct {
@@ -567,40 +580,48 @@ func describeBackchannelExchange(path, reqBody string) string {
 	return describeExchange(ChannelBackchannel, path)
 }
 
+// frontchannelLabels are the display labels for the client's browser routes.
+var frontchannelLabels = map[string]string{
+	"/login":    "Authorization Redirect",
+	"/callback": "Authorization Callback",
+	"/user":     "User Page (Post-Login)",
+	"/lab":      "API & Attack Lab",
+	"/logout":   "Logout Redirect",
+}
+
+type pathLabel struct {
+	suffix string
+	label  string
+}
+
+// backchannelPathRules maps path suffixes to display labels. Order matters:
+// the first matching suffix wins.
+var backchannelPathRules = []pathLabel{
+	{"/.well-known/openid-configuration", "OIDC Discovery"},
+	{"/token", "Token Exchange"},
+	{"/.well-known/jwks.json", "JWKS Public Keys"},
+	{"/jwks", "JWKS Public Keys"},
+	{"/certs", "JWKS Public Keys"},
+	{"/keys", "JWKS Public Keys"},
+	{"/userinfo", "UserInfo Lookup"},
+}
+
 func describeExchange(channel ChannelType, path string) string {
 	if channel == ChannelFrontchannel {
-		switch path {
-		case "/login":
-			return "Authorization Redirect"
-		case "/callback":
-			return "Authorization Callback"
-		case "/user":
-			return "User Page (Post-Login)"
-		case "/lab":
-			return "API & Attack Lab"
-		case "/logout":
-			return "Logout Redirect"
-		default:
-			return "Browser Request"
+		if label, ok := frontchannelLabels[path]; ok {
+			return label
 		}
+		return "Browser Request"
 	}
 
 	lowerPath := strings.ToLower(path)
-	switch {
-	case strings.HasSuffix(lowerPath, "/.well-known/openid-configuration"):
-		return "OIDC Discovery"
-	case strings.HasSuffix(lowerPath, "/token"):
-		return "Token Exchange"
-	case strings.HasSuffix(lowerPath, "/.well-known/jwks.json"),
-		strings.HasSuffix(lowerPath, "/jwks"),
-		strings.HasSuffix(lowerPath, "/certs"),
-		strings.HasSuffix(lowerPath, "/keys"):
-		return "JWKS Public Keys"
-	case strings.HasSuffix(lowerPath, "/userinfo"):
-		return "UserInfo Lookup"
-	case strings.HasPrefix(lowerPath, "/api/"):
-		return "Resource API Call"
-	default:
-		return "Backchannel HTTP Call"
+	for _, rule := range backchannelPathRules {
+		if strings.HasSuffix(lowerPath, rule.suffix) {
+			return rule.label
+		}
 	}
+	if strings.HasPrefix(lowerPath, "/api/") {
+		return "Resource API Call"
+	}
+	return "Backchannel HTTP Call"
 }

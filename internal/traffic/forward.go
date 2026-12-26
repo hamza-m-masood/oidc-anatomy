@@ -101,21 +101,7 @@ func (f *Forwarder) Run(ctx context.Context) {
 // while it is in flight, and one final time when it completes — after which
 // it is marked as sent and never leaves the client again.
 func (f *Forwarder) flush(ctx context.Context) {
-	entries := f.recorder.List()
-
-	f.mu.Lock()
-	pending := make([]TrafficEntry, 0, len(entries))
-	for _, e := range entries {
-		if f.sentIDs[e.ID] && e.Completed {
-			continue // already delivered in its final, completed form
-		}
-		if f.source != "" {
-			e.Source = f.source
-		}
-		pending = append(pending, e)
-	}
-	f.mu.Unlock()
-
+	pending := f.collectPending()
 	if len(pending) == 0 {
 		return
 	}
@@ -145,8 +131,36 @@ func (f *Forwarder) flush(ctx context.Context) {
 		return
 	}
 
-	// Delivered. Remember the completed entries so we never resend them.
+	f.markDelivered(pending)
+}
+
+// collectPending returns the entries that still need to be sent: new entries,
+// plus in-flight entries whose completed form has not been delivered yet.
+func (f *Forwarder) collectPending() []TrafficEntry {
+	entries := f.recorder.List()
+
 	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	pending := make([]TrafficEntry, 0, len(entries))
+	for _, e := range entries {
+		if f.sentIDs[e.ID] && e.Completed {
+			continue // already delivered in its final, completed form
+		}
+		if f.source != "" {
+			e.Source = f.source
+		}
+		pending = append(pending, e)
+	}
+	return pending
+}
+
+// markDelivered remembers which completed entries reached the observer. The
+// observer upserts by ID, so an occasional redelivery is harmless.
+func (f *Forwarder) markDelivered(pending []TrafficEntry) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
 	for _, e := range pending {
 		if e.Completed {
 			f.sentIDs[e.ID] = true
@@ -158,7 +172,6 @@ func (f *Forwarder) flush(ctx context.Context) {
 	if len(f.sentIDs) > 4096 {
 		f.sentIDs = make(map[int64]bool)
 	}
-	f.mu.Unlock()
 }
 
 // warnOnce logs at most one "observer unreachable" line every 30 seconds, so

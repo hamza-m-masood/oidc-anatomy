@@ -119,6 +119,15 @@ func parseAlgorithms(raw string) []validator.SignatureAlgorithm {
 
 // NewJWTMiddleware configures JWKS-backed OIDC access token validation for any
 // standard OpenID Connect issuer via /.well-known/openid-configuration.
+//
+// The constructors in this file are layered so callers (and tests) only need
+// the shortest one that fits:
+//
+//	NewJWTMiddleware                      issuer + audience, default algorithms
+//	NewJWTMiddlewareWithAlgorithms        ... plus an explicit algorithm list
+//	NewJWTMiddlewareWithAlgorithmsAndClient ... plus a recording HTTP client
+//	NewJWTMiddlewareFromKeyFunc           caller-supplied key lookup (tests)
+//	NewJWTMiddlewareFromKeyFuncWithAlgorithms ... plus an explicit algorithm list
 func NewJWTMiddleware(issuer, audience string) (*jwtmiddleware.JWTMiddleware, error) {
 	return NewJWTMiddlewareWithAlgorithms(issuer, audience, defaultAsymmetricAlgorithms)
 }

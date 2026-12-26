@@ -5,8 +5,6 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -14,6 +12,8 @@ import (
 	"myapp/internal/traffic"
 )
 
+// templates holds every parsed HTML page from templates/*.html. It is set once
+// at startup (and by tests) because handlers are simple closures over it.
 var templates *template.Template
 
 func main() {
@@ -22,6 +22,8 @@ func main() {
 
 	initSessionStore()
 
+	// Wrap the client's outbound OIDC calls in a recorder so the Traffic
+	// Observer can show every discovery, JWKS, token and userinfo exchange.
 	recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
 	oidcClient := recorder.BackchannelClient("Client → OIDC Provider", 15*time.Second)
 
@@ -38,11 +40,11 @@ func main() {
 
 	// Traffic Observer: forward captured exchanges to the standalone observer
 	// UI (go run ./cmd/observer). Disabled when OBSERVER_URL is unset.
-	observerURL := strings.TrimRight(strings.TrimSpace(os.Getenv("OBSERVER_URL")), "/")
-	if observerURL != "" {
-		forwarder := traffic.NewForwarderWithSource(recorder, observerURL, nil, "client")
+	observerBaseURL := observerURL()
+	if observerBaseURL != "" {
+		forwarder := traffic.NewForwarderWithSource(recorder, observerBaseURL, nil, "client")
 		go forwarder.Run(context.Background())
-		log.Printf("Forwarding captured traffic to the Traffic Observer at %s", observerURL)
+		log.Printf("Forwarding captured traffic to the Traffic Observer at %s", observerBaseURL)
 	} else {
 		log.Print("Traffic Observer disabled (set OBSERVER_URL=http://localhost:4000 to view captured traffic)")
 	}
