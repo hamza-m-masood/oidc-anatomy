@@ -40,11 +40,27 @@ type Forwarder struct {
 	mu       sync.Mutex     // guards the two fields below
 	sentIDs  map[int64]bool // IDs of completed entries already delivered
 	lastWarn time.Time      // rate-limits the "observer unreachable" log line
+
+	// source labels forwarded entries so the observer can tell processes
+	// apart; empty leaves entries unlabelled (backwards compatible).
+	source string
 }
 
 // NewForwarder creates a Forwarder targeting observerBaseURL, for example
 // "http://localhost:4000". A nil client falls back to a short-timeout default.
 func NewForwarder(recorder *TrafficRecorder, observerBaseURL string, client *http.Client) *Forwarder {
+	return newForwarder(recorder, observerBaseURL, client, "")
+}
+
+// NewForwarderWithSource labels every forwarded entry with source (for
+// example "client" or "resource"), so entries forwarded from several
+// processes can coexist in one observer even though each process numbers
+// its entries 1, 2, 3... independently.
+func NewForwarderWithSource(recorder *TrafficRecorder, observerBaseURL string, client *http.Client, source string) *Forwarder {
+	return newForwarder(recorder, observerBaseURL, client, source)
+}
+
+func newForwarder(recorder *TrafficRecorder, observerBaseURL string, client *http.Client, source string) *Forwarder {
 	if client == nil {
 		client = &http.Client{Timeout: 3 * time.Second}
 	}
@@ -52,6 +68,7 @@ func NewForwarder(recorder *TrafficRecorder, observerBaseURL string, client *htt
 		recorder: recorder,
 		endpoint: strings.TrimRight(observerBaseURL, "/") + IngestPath,
 		client:   client,
+		source:   source,
 		sentIDs:  make(map[int64]bool),
 	}
 }
@@ -91,6 +108,9 @@ func (f *Forwarder) flush(ctx context.Context) {
 	for _, e := range entries {
 		if f.sentIDs[e.ID] && e.Completed {
 			continue // already delivered in its final, completed form
+		}
+		if f.source != "" {
+			e.Source = f.source
 		}
 		pending = append(pending, e)
 	}

@@ -30,6 +30,7 @@ const (
 type TrafficEntry struct {
 	ID              int64               `json:"id"`
 	Channel         ChannelType         `json:"channel"`
+	Source          string              `json:"source,omitempty"`
 	Flow            string              `json:"flow"`
 	Summary         string              `json:"summary"`
 	StartedAt       time.Time           `json:"started_at"`
@@ -184,14 +185,17 @@ func (tr *TrafficRecorder) Clear() {
 	tr.mu.Unlock()
 }
 
-// Upsert stores entry under its ID, replacing an existing entry with the same
-// ID and notifying subscribers. Forwarded captures arrive twice (once in-flight
-// from Begin, once completed), so the ingest side can blindly upsert.
+// Upsert stores entry under its source and ID, replacing an existing entry
+// with the same pair and notifying subscribers. Forwarded captures arrive
+// twice (once in-flight from Begin, once completed), so the ingest side can
+// blindly upsert. The source matters because several processes forward into
+// one observer - the client and the protected resource both number their
+// entries 1, 2, 3... - so ID alone is not a key.
 func (tr *TrafficRecorder) Upsert(entry TrafficEntry) {
 	tr.mu.Lock()
 	replaced := false
 	for i := range tr.entries {
-		if tr.entries[i].ID == entry.ID {
+		if tr.entries[i].ID == entry.ID && tr.entries[i].Source == entry.Source {
 			tr.entries[i] = deepCopyEntry(entry)
 			replaced = true
 			break

@@ -101,6 +101,8 @@ streams into the observer live while you click through the login flow.
 
 ## API Endpoints (`:8080`)
 
+> With `OBSERVER_URL` set, the protected resource also forwards the OIDC calls it makes itself - discovery and JWKS fetches for token validation, labelled `Resource → OIDC Provider` in the Observer, next to the client's `Client → OIDC Provider` and `Client → Resource API` entries. Client and resource fetching the same JWKS is Part 7's validation story happening twice.
+
 | Endpoint | Auth Required | Behavior |
 |---|---|---|
 | `GET /health` | None | Health check (`200 OK`) |

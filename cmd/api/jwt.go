@@ -129,6 +129,19 @@ func NewJWTMiddlewareWithAlgorithms(
 	issuer, audience string,
 	algorithms []validator.SignatureAlgorithm,
 ) (*jwtmiddleware.JWTMiddleware, error) {
+	return NewJWTMiddlewareWithAlgorithmsAndClient(issuer, audience, algorithms, nil)
+}
+
+// NewJWTMiddlewareWithAlgorithmsAndClient is NewJWTMiddlewareWithAlgorithms
+// with a caller-supplied HTTP client for the provider's discovery and JWKS
+// fetches. The protected resource passes a recording client here so its own
+// OIDC calls show up in the Traffic Observer - labelled Resource -> OIDC
+// Provider, telling them apart from the client's calls.
+func NewJWTMiddlewareWithAlgorithmsAndClient(
+	issuer, audience string,
+	algorithms []validator.SignatureAlgorithm,
+	httpClient *http.Client,
+) (*jwtmiddleware.JWTMiddleware, error) {
 	if strings.TrimSpace(issuer) == "" {
 		return nil, errors.New("OIDC_ISSUER_URL (or AUTH0_DOMAIN) is required")
 	}
@@ -140,9 +153,11 @@ func NewJWTMiddlewareWithAlgorithms(
 		return nil, errors.New("OIDC_AUDIENCE (or AUTH0_AUDIENCE) is required")
 	}
 
-	provider, err := jwks.NewCachingProvider(
-		jwks.WithIssuerURL(issuerURL),
-	)
+	providerOpts := []any{jwks.WithIssuerURL(issuerURL)}
+	if httpClient != nil {
+		providerOpts = append(providerOpts, jwks.WithCustomClient(httpClient))
+	}
+	provider, err := jwks.NewCachingProvider(providerOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set up JWKS provider: %w", err)
 	}

@@ -35,7 +35,7 @@ func TestForwarderDeliversEntriesToObserver(t *testing.T) {
 	defer ingest.Close()
 
 	recorder := NewTrafficRecorder(0)
-	forwarder := NewForwarder(recorder, ingest.URL, ingest.Client())
+	forwarder := NewForwarderWithSource(recorder, ingest.URL, ingest.Client(), "client")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go forwarder.Run(ctx)
@@ -75,6 +75,11 @@ func TestForwarderDeliversEntriesToObserver(t *testing.T) {
 
 	if len(ingested) != 2 {
 		t.Fatalf("expected 2 ingested entries, got %d: %+v", len(ingested), ingested)
+	}
+	for id, e := range ingested {
+		if e.Source != "client" {
+			t.Errorf("entry %d should carry source %q, got %q", id, "client", e.Source)
+		}
 	}
 	for id := int64(1); id <= 2; id++ {
 		if !ingested[id].Completed {

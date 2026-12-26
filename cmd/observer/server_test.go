@@ -47,6 +47,19 @@ func TestIngestHandlerUpsertsByEntryID(t *testing.T) {
 		t.Errorf("stored entry wrong: %+v", entries[0])
 	}
 
+	// Same ID from a different source (client vs resource) is a DIFFERENT
+	// entry - each process numbers its own entries from 1.
+	if code := post(`{"entries":[{"id":7,"source":"resource","channel":"backchannel","flow":"Resource → OIDC Provider","summary":"JWKS Public Keys","method":"GET","path":"/jwks","completed":true}]}`); code != http.StatusOK {
+		t.Fatalf("ingest second source: status %d", code)
+	}
+	entries = recorder.List()
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 stored entries (one per source), got %d", len(entries))
+	}
+	if entries[0].Source != "" || entries[1].Source != "resource" {
+		t.Errorf("sources wrong: %q and %q", entries[0].Source, entries[1].Source)
+	}
+
 	if code := post(`{"entries":` + "not-json"); code != http.StatusBadRequest {
 		t.Errorf("invalid JSON should 400, got %d", code)
 	}
