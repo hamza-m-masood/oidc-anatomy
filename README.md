@@ -153,6 +153,35 @@ The **Traffic Observer** (`cmd/observer`) is a standalone server that watches th
 - **Frontchannel (Ochre — Browser ↔ Client)**: Captures browser-mediated OAuth hops hitting the Go client (`/login`, `/callback`, `/logout`), including query parameters, cookies, and `Location` redirects.
 - Includes live SSE updates (`GET /traffic/stream`), `All` / `Backchannel` / `Frontchannel` filters, parsed form/query/redirect tables, and collapsible decoded JWT inspection with one-click JWKS signature verification.
 - The observer's **Verify JWT** button is proxied back into the client (`CLIENT_BASE_URL` + `/jwt/verify`), so signature verification — and any JWKS fetch it triggers — happens inside the client and shows up in the traffic you are watching.
+
+### 4b. Observing third-party apps: the mitmproxy bridge (`mitm_observer_bridge.py`)
+
+The Observer watches the client because we instrumented the client. For an application you *don't* control — Camunda 8 talking to Auth0, say — the observer moves to the network layer: run [mitmproxy](https://mitmproxy.org/) as an explicit proxy and let this addon translate what it intercepts into the same `TrafficEntry` JSON the client's Forwarder produces. The Part 8 Observer UI then displays the third-party traffic with the identical labels.
+
+```bash
+# Terminal 1 — the Observer as usual
+go run ./cmd/observer
+
+# Terminal 2 — mitmproxy with the bridge addon
+mitmdump -s mitm_observer_bridge.py -p 8888 --set block_global=false
+
+# Terminal 3+ — point the thing under test at the proxy
+#   browser:        http_proxy/https_proxy = http://localhost:8888
+#                   (trust ~/.mitmproxy/mitmproxy-ca-cert.pem for HTTPS)
+#   JVM component:  -Dhttp.proxyHost=localhost -Dhttp.proxyPort=8888 etc.
+```
+
+Every intercepted exchange is classified — requests carrying `Sec-Fetch-*` metadata are frontchannel (browser-mediated) hops, everything else is backchannel (server-to-server) — labelled (`OIDC Discovery`, `Authorization Redirect`, `Token Exchange (PKCE)`, `JWKS Public Keys`, `UserInfo Lookup`, `Token Revocation`), and POSTed to the Observer's ingest endpoint.
+
+Environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OBSERVER_INGEST_URL` | `http://127.0.0.1:4000/internal/entries` | Where entries are POSTed |
+| `BRIDGE_HOST_FILTER` | *(empty = capture everything)* | Only capture hosts matching this substring, e.g. `.auth0.com` or `localhost:5555` |
+| `BRIDGE_BODY_LIMIT` | `262144` (256 KiB) | Max captured request/response body bytes |
+
+Dependency-free self-test (classification, JSON shape, ingest delivery): `python3 mitm_observer_bridge.py --selftest`
 - **Local development only**: the observer intentionally displays full unredacted headers, cookies, secrets, and tokens for educational debugging. Do not expose `/traffic`, `/traffic/stream`, `/internal/entries`, or `/session/tokens` in production.
 
 ### 5. MITM Token-Tampering Demo (`modify_token.py`)
