@@ -22,6 +22,13 @@ Then open http://localhost:3000, sign in, and watch the traffic land in the
 Observer at http://localhost:4000 — no Auth0 tenant needed (the built-in fake
 IdP in `tools/fake_idp.py` does the whole authorization-code + PKCE dance).
 
+Against your real provider (Auth0 or any OIDC IdP), everything comes from `.env`:
+
+```bash
+cp .env.example .env    # fill in issuer, client id/secret, audience
+make run                 # client + Observer + API, one Ctrl+C to stop
+```
+
 Individual pieces (`make help` lists everything):
 
 ```bash

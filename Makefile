@@ -1,6 +1,7 @@
 # oidc-anatomy — run the lab without juggling four terminals.
 #
 #   make demo      the whole stack against the built-in fake IdP (no Auth0 needed)
+#   make run       the whole stack against the REAL IdP - everything reads .env
 #   make client    just the client (:3000, uses .env)
 #   make observer  just the Traffic Observer (:4000)
 #   make api       just the protected resource (:8080, uses .env)
@@ -20,7 +21,7 @@ AUDIENCE      ?= https://api.example.com
 SESSION_SECRET ?= dev-session-secret-not-for-production
 OBSERVER_URL  ?= http://localhost:4000
 
-.PHONY: help build demo client observer api idp test vet bridge clean
+.PHONY: help build run demo client observer api idp test vet bridge clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}'
@@ -51,6 +52,17 @@ demo: build ## Run everything at once against the built-in fake IdP (Ctrl+C stop
 	sleep 1; \
 	OIDC_ISSUER_URL=$(IDP_URL)/ OIDC_CLIENT_ID=$(CLIENT_ID) OIDC_CLIENT_SECRET=$(CLIENT_SECRET) \
 	OIDC_AUDIENCE=$(AUDIENCE) SESSION_SECRET=$(SESSION_SECRET) OBSERVER_URL=$(OBSERVER_URL) \
+	./bin/client > .logs/client.log 2>&1 & \
+	wait
+
+run: build ## Run the whole stack against the REAL IdP; all settings come from .env
+	@test -f .env || { echo "error: no .env found - copy .env.example to .env and fill in your IdP settings first"; exit 1; }
+	@mkdir -p .logs
+	@echo ">>> client :3000 | observer :4000 | protected API :8080 — config from .env"
+	@echo ">>> set OBSERVER_URL in .env to see traffic in the observer; Ctrl+C stops everything; logs in .logs/"
+	@trap 'kill 0' EXIT INT; \
+	OBSERVER_ADDR=127.0.0.1:4000 ./bin/observer > .logs/observer.log 2>&1 & \
+	./bin/api > .logs/api.log 2>&1 & \
 	./bin/client > .logs/client.log 2>&1 & \
 	wait
 
