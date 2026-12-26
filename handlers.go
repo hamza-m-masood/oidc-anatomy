@@ -85,6 +85,7 @@ func parseLoginFlowOptions(r *http.Request) LoginFlowOptions {
 		OmitAudience:  q.Get("omit_audience") == "1",
 		DropAPIScope:  q.Get("drop_scope") == "1",
 		BreakState:    q.Get("break_state") == "1",
+		BreakNonce:    q.Get("break_nonce") == "1",
 	}
 }
 
@@ -109,6 +110,22 @@ func LoginHandler(auth *Authenticator) http.HandlerFunc {
 			stateSent = "tampered-" + prefix
 		}
 
+		// The nonce binds this login attempt to the ID token that comes back,
+		// so a captured ID token cannot be replayed in another login (Part 7).
+		nonceExpected, err := generateRandomState()
+		if err != nil {
+			http.Error(w, "Internal error", http.StatusInternalServerError)
+			return
+		}
+		nonceSent := nonceExpected
+		if opts.BreakNonce {
+			prefix := nonceExpected
+			if len(prefix) > 12 {
+				prefix = prefix[:12]
+			}
+			nonceSent = "tampered-" + prefix
+		}
+
 		var codeVerifier, codeChallenge string
 		if opts.PKCE {
 			codeVerifier, codeChallenge, err = GeneratePKCE()
@@ -126,6 +143,8 @@ func LoginHandler(auth *Authenticator) http.HandlerFunc {
 		flowID, err := sessionVault.PutPending(&PendingFlow{
 			StateExpected:  stateExpected,
 			StateSent:      stateSent,
+			NonceExpected:  nonceExpected,
+			NonceSent:      nonceSent,
 			CodeVerifier:   codeVerifier,
 			CodeChallenge:  codeChallenge,
 			Options:        opts,
@@ -145,7 +164,7 @@ func LoginHandler(auth *Authenticator) http.HandlerFunc {
 			return
 		}
 
-		http.Redirect(w, r, auth.AuthorizationURLWithOptions(stateSent, opts, codeChallenge), http.StatusTemporaryRedirect)
+		http.Redirect(w, r, auth.AuthorizationURLWithOptions(stateSent, nonceSent, opts, codeChallenge), http.StatusTemporaryRedirect)
 	}
 }
 
@@ -163,7 +182,7 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 				ErrorCode:  oauthErr,
 				Title:      "Authorization Server Returned an Error",
 				Message:    r.URL.Query().Get("error_description"),
-				Hint:       "Inspect the frontchannel /callback query parameters in the Traffic Inspector below.",
+				Hint:       "Inspect the frontchannel /callback query parameters in the Traffic Observer.",
 				ReturnPath: callbackReturnPath(session),
 			})
 			return
@@ -184,7 +203,7 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 				Message:       "The state query parameter returned on /callback did not match the state stored in the client session. Token exchange was aborted.",
 				ExpectedState: expectedState,
 				ReceivedState: receivedState,
-				Hint:          "Compare the Location header in /login with the incoming /callback query parameters in the Traffic Inspector below.",
+				Hint:          "Compare the Location header in /login with the incoming /callback query parameters in the Traffic Observer.",
 				ReturnPath:    callbackReturnPath(session),
 			})
 			return
@@ -215,7 +234,7 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 				ErrorCode:  "token_exchange_failed",
 				Title:      "Authorization Code Exchange Failed",
 				Message:    err.Error(),
-				Hint:       "Inspect the backchannel token endpoint request and response in the Traffic Inspector below.",
+				Hint:       "Inspect the backchannel token endpoint request and response in the Traffic Observer.",
 				ReturnPath: callbackReturnPath(session),
 			})
 			return
@@ -232,7 +251,25 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 					ErrorCode:  "invalid_id_token",
 					Title:      "ID Token Verification Failed",
 					Message:    err.Error(),
-					Hint:       "Inspect the JWKS response and decoded id_token claims in the Traffic Inspector below.",
+					Hint:       "Inspect the JWKS response and decoded id_token claims in the Traffic Observer.",
+					ReturnPath: callbackReturnPath(session),
+				})
+				return
+			}
+		}
+
+		// Verify the nonce: the ID token must echo the value this client sent
+		// on /authorize, which rejects replayed ID tokens from other logins.
+		if pending != nil && pending.NonceExpected != "" && tokenSet.IDToken != "" {
+			receivedNonce, _ := idClaims["nonce"].(string)
+			if receivedNonce == "" || receivedNonce != pending.NonceExpected {
+				log.Printf("id_token nonce mismatch: expected %q, received %q", pending.NonceExpected, receivedNonce)
+				renderCallbackError(w, http.StatusBadRequest, callbackErrorData{
+					StatusCode: http.StatusBadRequest,
+					ErrorCode:  "nonce_mismatch",
+					Title:      "ID Token Nonce Mismatch Rejected",
+					Message:    "The nonce inside the ID token did not match the nonce this client sent on the /authorize redirect. Login was aborted so a replayed ID token cannot be accepted.",
+					Hint:       "Compare the nonce parameter on the /login redirect with the decoded id_token claims in the Traffic Observer.",
 					ReturnPath: callbackReturnPath(session),
 				})
 				return
@@ -282,6 +319,7 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 			sd.CodeChallenge = pending.CodeChallenge
 			sd.StateExpected = pending.StateExpected
 			sd.StateSent = pending.StateSent
+			sd.NonceSent = pending.NonceSent
 			sd.Audience = pending.Audience
 			sd.RequestedScope = pending.RequestedScope
 		} else {

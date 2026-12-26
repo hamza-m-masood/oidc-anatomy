@@ -283,12 +283,14 @@ func (a *Authenticator) RequestedScopeFor(opts LoginFlowOptions) string {
 
 // AuthorizationURL builds the default authorization endpoint URL.
 func (a *Authenticator) AuthorizationURL(state string) string {
-	return a.AuthorizationURLWithOptions(state, LoginFlowOptions{}, "")
+	// The plain variant is only used outside the login flow (no pending-flow
+	// nonce to echo), so it sends no nonce.
+	return a.AuthorizationURLWithOptions(state, "", LoginFlowOptions{}, "")
 }
 
 // AuthorizationURLWithOptions builds the OIDC authorization endpoint URL
 // incorporating PKCE, offline_access, audience/resource, and scope toggles.
-func (a *Authenticator) AuthorizationURLWithOptions(state string, opts LoginFlowOptions, codeChallenge string) string {
+func (a *Authenticator) AuthorizationURLWithOptions(state, nonce string, opts LoginFlowOptions, codeChallenge string) string {
 	a.mu.RLock()
 	doc := a.Discovery
 	a.mu.RUnlock()
@@ -310,6 +312,9 @@ func (a *Authenticator) AuthorizationURLWithOptions(state string, opts LoginFlow
 	params.Set("redirect_uri", a.CallbackURL)
 	params.Set("scope", a.RequestedScopeFor(opts))
 	params.Set("state", state)
+	if nonce != "" {
+		params.Set("nonce", nonce)
+	}
 
 	audParam := a.AudienceParam
 	if audParam == "" {
