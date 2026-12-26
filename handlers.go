@@ -39,6 +39,15 @@ func initSessionStore() {
 // HomeHandler renders the home page or redirects to /user if already logged in.
 func HomeHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// "/" is the mux catch-all, but this handler only owns the home page.
+		// Anything else (favicon.ico, typos, probes) must 404 — returning a
+		// redirect here once made Chrome's favicon fetch bounce onto /user,
+		// producing a phantom duplicate /user entry in the Traffic Observer.
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+
 		session, _ := store.Get(r, "hamza-session")
 		if session.Values["profile"] != nil {
 			http.Redirect(w, r, "/user", http.StatusSeeOther)
