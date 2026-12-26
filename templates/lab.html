@@ -7,27 +7,68 @@
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#129414;</text></svg>"
     />
-    <title>Session &amp; API Client &mdash; oidc-anatomy</title>
+    <title>oidc-anatomy — API &amp; Attack Lab</title>
     <style>
+      :root {
+        --bg: #f6f5f2;
+        --surface: #ffffff;
+        --surface-2: #faf9f6;
+        --ink: #1c1b18;
+        --ink-2: #57554d;
+        --muted: #716e66;
+        --muted-2: #838076;
+        --line: #e2e0d8;
+        --line-2: #eceae3;
+        --line-3: #d6d3c9;
+        --ok-bg: #ecfdf3;
+        --ok-line: #bbf7d0;
+        --ok-ink: #15803d;
+        --err-bg: #fef2f2;
+        --err-line: #fecaca;
+        --err-ink: #b91c1c;
+        --warn-bg: #fefce8;
+        --warn-line: #f3d98b;
+        --warn-ink: #a16207;
+        --info-bg: #eff6ff;
+        --info-line: #bfdbfe;
+        --info-ink: #1d4ed8;
+        --accent: #6f5cc4;
+        --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      }
+
       * {
         margin: 0;
         padding: 0;
         box-sizing: border-box;
       }
       body {
-        font-family:
-          -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-        background: #f6f5f2;
-        color: #1c1b18;
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--ink);
         min-height: 100vh;
         -webkit-font-smoothing: antialiased;
       }
+      button {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+
+      /* ---------- shared chrome (matches the profile page) ---------- */
       .topbar {
-        background: #ffffff;
-        border-bottom: 1px solid #e2e0d8;
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
       }
       .topbar-inner {
-        max-width: 1320px;
+        max-width: 1080px;
         margin: 0 auto;
         padding: 0 1.5rem;
         min-height: 52px;
@@ -43,15 +84,14 @@
         gap: 0.55rem;
       }
       .app-wordmark strong {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-family: var(--mono);
         font-size: 0.88rem;
         font-weight: 700;
-        color: #1c1b18;
         letter-spacing: -0.02em;
       }
       .app-wordmark span {
         font-size: 0.78rem;
-        color: #838076;
+        color: var(--muted-2);
       }
       .user-bar {
         display: flex;
@@ -64,7 +104,7 @@
         height: 28px;
         border-radius: 5px;
         object-fit: cover;
-        border: 1px solid #e2e0d8;
+        border: 1px solid var(--line);
         flex-shrink: 0;
       }
       .user-meta {
@@ -75,280 +115,369 @@
       .user-name {
         font-size: 0.82rem;
         font-weight: 600;
-        color: #1c1b18;
       }
       .user-sub {
         font-size: 0.73rem;
-        color: #716e66;
+        color: var(--muted);
       }
       .btn-secondary {
         display: inline-flex;
         align-items: center;
         padding: 0.38rem 0.8rem;
-        background: #ffffff;
-        color: #1c1b18;
+        background: var(--surface);
+        color: var(--ink);
         text-decoration: none;
         border: 1px solid #cbc8be;
         border-radius: 5px;
         font-size: 0.78rem;
         font-weight: 600;
         white-space: nowrap;
-        transition: background 0.12s ease, border-color 0.12s ease;
+        transition:
+          background 0.12s ease,
+          border-color 0.12s ease;
       }
       .btn-secondary:hover {
         background: #f2f1ed;
         border-color: #a8a497;
       }
-      .api-panel {
-        width: 100%;
-        background: #ffffff;
-        border: 1px solid #e2e0d8;
-        border-radius: 6px;
-        overflow: hidden;
+
+      /* ---------- page scaffold ---------- */
+      .page-shell {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 1.05rem 1.5rem 3.5rem;
       }
-      .api-panel-head {
+      .lab-header {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
+        align-items: flex-end;
         justify-content: space-between;
-        gap: 0.65rem;
-        padding: 0.6rem 1.15rem;
-        background: #faf9f6;
-        border-bottom: 1px solid #e2e0d8;
+        gap: 0.6rem 1.5rem;
+        margin-bottom: 0.85rem;
       }
-      .ws-tabs {
+      .lab-title {
+        font-size: 1.02rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .lab-sub {
+        font-size: 0.8rem;
+        color: var(--muted);
+        margin-top: 0.14rem;
+        max-width: 62ch;
+      }
+      .lab-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+      }
+      .chip {
         display: inline-flex;
-        padding: 2px;
-        background: #eceae3;
-        border: 1px solid #d6d3c9;
-        border-radius: 5px;
-        gap: 2px;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.72rem;
+        color: var(--muted);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 0.28rem 0.7rem;
+        white-space: nowrap;
+      }
+      .chip code {
+        font-family: var(--mono);
+        font-size: 0.7rem;
+        color: var(--ink);
+      }
+
+      /* ---------- tabs ---------- */
+      .ws-tabs {
+        display: flex;
+        gap: 0.15rem;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 0.7rem;
       }
       .ws-tab {
         cursor: pointer;
         border: none;
         background: transparent;
-        color: #57554d;
-        padding: 0.28rem 0.72rem;
-        border-radius: 4px;
-        font-size: 0.78rem;
+        color: var(--muted);
+        padding: 0.42rem 0.9rem;
+        font-size: 0.82rem;
         font-weight: 600;
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        transition: background 0.12s ease, color 0.12s ease;
+        gap: 0.45rem;
+        border-bottom: 3px solid transparent;
+        margin-bottom: -1px;
+        transition: color 0.12s ease, border-color 0.12s ease;
       }
       .ws-tab:hover {
-        color: #1c1b18;
+        color: var(--ink);
       }
       .ws-tab.active {
-        background: #ffffff;
-        color: #1c1b18;
-        box-shadow: 0 1px 2px rgba(28, 27, 24, 0.08);
+        color: var(--ink);
+        border-bottom-color: var(--ink);
+        background: transparent;
+        box-shadow: none;
       }
       .ws-tab-pill {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-family: var(--mono);
         font-size: 0.68rem;
         font-weight: 600;
         padding: 0.04rem 0.36rem;
         border-radius: 3px;
-        background: #efeee9;
-        color: #57554d;
+        background: var(--line-2);
+        color: var(--ink-2);
       }
-      .ws-tab.active .ws-tab-pill {
-        background: #eceae3;
-        color: #1c1b18;
+
+      /* ---------- result strip (the one thing your eyes go to after a click) ---------- */
+      .api-status-bar {
+        display: flex;
+        align-items: baseline;
+        gap: 0.7rem;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0.55rem 0.85rem;
+        margin-bottom: 0.9rem;
+        font-size: 0.8rem;
+        color: var(--ink);
+        min-height: 2.4rem;
       }
-      .api-subtitle {
-        font-size: 0.76rem;
-        color: #57554d;
+      .api-status-bar.error {
+        border-color: var(--err-line);
+        background: var(--err-bg);
       }
-      .api-subtitle code {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      #request-info {
+        color: var(--ink-2);
+      }
+      .api-status-bar.error #request-info {
+        color: var(--err-ink);
+      }
+
+      /* ---------- status badges ---------- */
+      .badge {
+        display: inline-block;
+        padding: 0.16rem 0.55rem;
+        border-radius: 4px;
+        font-family: var(--mono);
+        font-weight: 700;
         font-size: 0.72rem;
-        color: #1c1b18;
-        background: #efeee9;
-        padding: 0.08rem 0.32rem;
-        border-radius: 3px;
+        background: var(--line-2);
+        border: 1px solid var(--line-3);
+        color: #3f3d37;
+        white-space: nowrap;
+        flex-shrink: 0;
       }
+      .badge.ok {
+        background: var(--ok-bg);
+        border-color: var(--ok-line);
+        color: var(--ok-ink);
+      }
+      .badge.err {
+        background: var(--err-bg);
+        border-color: var(--err-line);
+        color: var(--err-ink);
+      }
+      .badge.warn {
+        background: var(--warn-bg);
+        border-color: var(--warn-line);
+        color: var(--warn-ink);
+      }
+      .badge.blue {
+        background: var(--info-bg);
+        border-color: var(--info-line);
+        color: var(--info-ink);
+      }
+
+      /* ---------- scenario cards ---------- */
+      .lab-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        gap: 1rem;
+        align-items: start;
+      }
+      @media (max-width: 880px) {
+        .lab-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .card-head {
+        padding: 0.78rem 1.05rem 0.58rem;
+        border-bottom: 1px solid var(--line-2);
+      }
+      .card-head h2 {
+        font-size: 0.9rem;
+        font-weight: 700;
+      }
+      .card-head p {
+        font-size: 0.76rem;
+        color: var(--muted);
+        margin-top: 0.18rem;
+      }
+      .call-list {
+        display: flex;
+        flex-direction: column;
+      }
+      .call-list > * + * {
+        border-top: 1px solid var(--line-2);
+      }
+
+      /* one row = one action: [method] [path] [description] → [expected] */
+      .api-btn {
+        cursor: pointer;
+        border: none;
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 0.78rem;
+        font-weight: 600;
+        text-align: left;
+        text-decoration: none;
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.6rem 1.05rem;
+        min-height: 44px;
+        transition: background 0.12s ease;
+      }
+      .api-btn:hover {
+        background: var(--surface-2);
+      }
+      .api-btn:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .api-btn code {
+        font-family: var(--mono);
+        font-size: 0.78rem;
+        word-break: break-all;
+      }
+      .call-desc {
+        font-family: var(--sans);
+        font-size: 0.74rem;
+        font-weight: 400;
+        color: #6b6960;
+        justify-self: start;
+        min-width: 0;
+      }
+      .method {
+        font-family: var(--mono);
+        font-size: 0.64rem;
+        font-weight: 800;
+        letter-spacing: 0.07em;
+        padding: 0.18rem 0.45rem;
+        border-radius: 4px;
+        border: 1px solid var(--line-3);
+        background: var(--line-2);
+        color: #3f3d37;
+        white-space: nowrap;
+      }
+      .method.post {
+        background: var(--info-bg);
+        border-color: var(--info-line);
+        color: var(--info-ink);
+      }
+      .expect {
+        font-family: var(--mono);
+        font-size: 0.68rem;
+        font-weight: 700;
+        white-space: nowrap;
+        color: var(--muted);
+        justify-self: end;
+      }
+      .expect.ok {
+        color: var(--ok-ink);
+      }
+      .expect.err {
+        color: var(--err-ink);
+      }
+      .expect.warn {
+        color: var(--warn-ink);
+      }
+
+      /* re-login scenarios: present, but quiet */
+      .relogin-box {
+        border-top: 1px solid var(--line-2);
+        background: var(--surface-2);
+        padding: 0.85rem 1.1rem 0.95rem;
+      }
+      .relogin-label {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted-2);
+        margin-bottom: 0.55rem;
+      }
+      .relogin-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+      }
+      .relogin-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.3rem 0.62rem;
+        border-radius: 4px;
+        border: 1px solid var(--line-3);
+        background: var(--surface);
+        color: var(--ink);
+        text-decoration: none;
+        font-size: 0.73rem;
+        font-weight: 500;
+        transition:
+          background 0.12s ease,
+          border-color 0.12s ease;
+      }
+      .relogin-link:hover {
+        background: #f2f1ed;
+        border-color: #a8a497;
+      }
+      .relogin-link.warn {
+        border-color: var(--warn-line);
+      }
+      .relogin-link.warn:hover {
+        background: var(--warn-bg);
+      }
+      .relogin-link.danger {
+        border-color: var(--err-line);
+      }
+      .relogin-link.danger:hover {
+        background: var(--err-bg);
+      }
+
+      /* ---------- panes ---------- */
       .ws-pane {
         display: none;
       }
       .ws-pane.active {
         display: block;
       }
-      .api-panel-body {
-        padding: 0.85rem 1.15rem;
+
+      /* ---------- session & tokens pane ---------- */
+      .tok-panel-body {
         display: flex;
         flex-direction: column;
         gap: 0.9rem;
       }
-      .section-label {
-        font-size: 0.69rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        color: #716e66;
-        margin-bottom: 0.45rem;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-      }
-      .section-divider {
-        border-top: 1px solid #eceae3;
-        padding-top: 0.8rem;
-      }
-      .btn-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: 0.55rem;
-      }
-      .api-btn {
-        cursor: pointer;
-        padding: 0.58rem 0.76rem;
-        border-radius: 5px;
-        border: 1px solid #d6d3c9;
-        background: #ffffff;
-        color: #1c1b18;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.77rem;
-        font-weight: 600;
-        text-align: left;
-        text-decoration: none;
-        display: block;
-        transition: background 0.12s ease, border-color 0.12s ease;
-      }
-      .api-btn:hover {
-        background: #f6f5f2;
-        border-color: #1c1b18;
-      }
-      .api-btn:active {
-        background: #eceae3;
-      }
-      .api-btn:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-      .api-btn span {
-        display: block;
-        font-family:
-          -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-        font-weight: 400;
-        font-size: 0.73rem;
-        color: #57554d;
-        margin-top: 0.18rem;
-      }
-      .api-btn.danger:hover {
-        border-color: #b91c1c;
-        background: #fef2f2;
-      }
-      .api-btn.warn:hover {
-        border-color: #b45309;
-        background: #fffbeb;
-      }
-      .api-btn.accent:hover {
-        border-color: #1d4ed8;
-        background: #eff6ff;
-      }
-      .relogin-strip {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.45rem;
-        margin-top: 0.6rem;
-      }
-      .relogin-label {
-        font-size: 0.73rem;
-        color: #716e66;
-        margin-right: 0.15rem;
-      }
-      .relogin-link {
-        display: inline-flex;
-        align-items: center;
-        padding: 0.24rem 0.58rem;
-        border-radius: 4px;
-        border: 1px solid #d6d3c9;
-        background: #faf9f6;
-        color: #1c1b18;
-        text-decoration: none;
-        font-size: 0.73rem;
-        font-weight: 500;
-        transition: background 0.12s ease, border-color 0.12s ease;
-      }
-      .relogin-link:hover {
-        background: #efeee9;
-        border-color: #1c1b18;
-      }
-      .relogin-link.warn:hover {
-        border-color: #b45309;
-        color: #92400e;
-        background: #fffbeb;
-      }
-      .relogin-link.danger:hover {
-        border-color: #b91c1c;
-        color: #991b1b;
-        background: #fef2f2;
-      }
-      .api-status-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.55rem;
-        padding: 0.5rem 1.15rem;
-        background: #faf9f6;
-        border-top: 1px solid #eceae3;
-        font-size: 0.78rem;
-        color: #57554d;
-      }
-      .api-status-bar.error {
-        background: #fef2f2;
-        border-top-color: #fecaca;
-        color: #991b1b;
-      }
-      .badge {
-        display: inline-block;
-        padding: 0.12rem 0.48rem;
-        border-radius: 4px;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-weight: 700;
-        font-size: 0.7rem;
-        background: #eceae3;
-        border: 1px solid #d6d3c9;
-        color: #3f3d37;
-      }
-      .badge.ok {
-        background: #ecfdf3;
-        border-color: #bbf7d0;
-        color: #15803d;
-      }
-      .badge.warn {
-        background: #fefce8;
-        border-color: #f3d98b;
-        color: #a16207;
-      }
-      .badge.err {
-        background: #fef2f2;
-        border-color: #fecaca;
-        color: #b91c1c;
-      }
-      .badge.blue {
-        background: #eff6ff;
-        border-color: #bfdbfe;
-        color: #1d4ed8;
-      }
-
-      /* Session & Tokens Inspector */
       .tok-flow-bar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 0.5rem;
-        padding: 0.6rem 0.8rem;
-        background: #faf9f6;
-        border: 1px solid #e2e0d8;
-        border-radius: 5px;
+        gap: 0.6rem;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0.7rem 0.9rem;
       }
       .tok-flow-chips {
         display: flex;
@@ -356,55 +485,15 @@
         align-items: center;
         gap: 0.4rem;
       }
-      .tok-pkce-details {
-        width: 100%;
-        border: 1px solid #e2e0d8;
-        border-radius: 5px;
-        background: #ffffff;
-        overflow: hidden;
-      }
-      .tok-pkce-details summary {
-        cursor: pointer;
-        padding: 0.45rem 0.75rem;
-        background: #faf9f6;
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: #3f3d37;
-      }
-      .tok-kv {
-        width: 100%;
-        border-collapse: collapse;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.72rem;
-      }
-      .tok-kv tr {
-        border-top: 1px solid #eceae3;
-      }
-      .tok-kv td {
-        padding: 0.34rem 0.75rem;
-        word-break: break-all;
-        vertical-align: top;
-      }
-      .tok-kv td:first-child {
-        width: 170px;
-        color: #57554d;
-        background: #faf9f6;
-        font-weight: 600;
-      }
       .tok-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.75rem;
-      }
-      @media (max-width: 1020px) {
-        .tok-grid {
-          grid-template-columns: 1fr;
-        }
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 0.9rem;
       }
       .tok-card {
-        border: 1px solid #e2e0d8;
-        border-radius: 5px;
-        background: #ffffff;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
         display: flex;
         flex-direction: column;
         min-width: 0;
@@ -414,165 +503,195 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.4rem;
-        padding: 0.55rem 0.75rem;
-        background: #faf9f6;
-        border-bottom: 1px solid #e2e0d8;
+        gap: 0.5rem;
+        padding: 0.75rem 0.95rem;
+        border-bottom: 1px solid var(--line-2);
+        background: var(--surface-2);
       }
       .tok-card-title {
-        font-size: 0.8rem;
-        font-weight: 650;
-        color: #1c1b18;
+        font-size: 0.82rem;
+        font-weight: 700;
       }
       .tok-card-body {
-        padding: 0.7rem 0.75rem;
         display: flex;
         flex-direction: column;
-        gap: 0.55rem;
-        font-size: 0.76rem;
-        flex: 1;
+        gap: 0.65rem;
+        padding: 0.85rem 0.95rem 0.95rem;
       }
       .tok-meta-list {
         display: grid;
-        grid-template-columns: 74px minmax(0, 1fr);
-        gap: 0.25rem 0.5rem;
-        font-size: 0.73rem;
+        grid-template-columns: 76px minmax(0, 1fr);
+        gap: 0.3rem 0.55rem;
+        font-size: 0.74rem;
       }
       .tok-meta-list dt {
-        color: #716e66;
+        color: var(--muted-2);
         font-weight: 600;
       }
       .tok-meta-list dd {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        font-size: 0.71rem;
-        color: #1c1b18;
         word-break: break-all;
+        min-width: 0;
       }
       .tok-actions {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        gap: 0.4rem;
+        gap: 0.45rem;
       }
       .tok-btn {
         cursor: pointer;
         border: 1px solid #cbc8be;
-        background: #ffffff;
-        color: #1c1b18;
-        padding: 0.26rem 0.58rem;
+        background: var(--surface);
+        color: var(--ink);
+        padding: 0.3rem 0.62rem;
         border-radius: 4px;
-        font-size: 0.72rem;
+        font-size: 0.73rem;
         font-weight: 600;
         text-decoration: none;
         display: inline-flex;
         align-items: center;
-        transition: background 0.12s ease, border-color 0.12s ease;
+        transition:
+          background 0.12s ease,
+          border-color 0.12s ease;
       }
       .tok-btn:hover {
         background: #f2f1ed;
-        border-color: #1c1b18;
-      }
-      .tok-btn:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
+        border-color: #a8a497;
       }
       .tok-btn.primary {
-        background: #1c1b18;
+        background: var(--ink);
         color: #ffffff;
-        border-color: #1c1b18;
+        border-color: var(--ink);
       }
       .tok-btn.primary:hover {
         background: #33312b;
       }
+      .tok-verify-slot {
+        min-height: 0;
+      }
+      .tok-verify-box {
+        padding: 0.55rem 0.7rem;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--surface-2);
+        font-size: 0.74rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+      }
+      .tok-verify-box.ok {
+        background: var(--ok-bg);
+        border-color: var(--ok-line);
+        color: #14532d;
+      }
+      .tok-verify-box.warn {
+        background: var(--warn-bg);
+        border-color: var(--warn-line);
+        color: #854d0e;
+      }
+      .tok-verify-box.err {
+        background: var(--err-bg);
+        border-color: var(--err-line);
+        color: #991b1b;
+      }
+      .tok-verify-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .tok-muted {
+        font-size: 0.76rem;
+        color: var(--muted);
+      }
+      .tok-panel-body > .tok-muted:only-child {
+        display: block;
+        padding: 1rem 1.15rem;
+        border: 1px dashed #cbc8be;
+        border-radius: 8px;
+        background: var(--surface-2);
+        color: var(--ink-2);
+        font-size: 0.8rem;
+      }
       .tok-pre {
         margin: 0;
         padding: 0.55rem 0.65rem;
-        background: #faf9f6;
-        border: 1px solid #eceae3;
+        background: var(--surface-2);
+        border: 1px solid var(--line-2);
         border-radius: 4px;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-family: var(--mono);
         font-size: 0.69rem;
         line-height: 1.5;
         max-height: 220px;
         overflow: auto;
         white-space: pre-wrap;
         word-break: break-word;
-        color: #1c1b18;
-      }
-      .tok-verify-box {
-        padding: 0.48rem 0.6rem;
-        border-radius: 4px;
-        border: 1px solid #e2e0d8;
-        background: #faf9f6;
-        font-size: 0.72rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.35rem;
-      }
-      .tok-verify-box.ok {
-        background: #ecfdf3;
-        border-color: #bbf7d0;
-        color: #14532d;
-      }
-      .tok-verify-box.warn {
-        background: #fefce8;
-        border-color: #f3d98b;
-        color: #854d0e;
-      }
-      .tok-verify-box.err {
-        background: #fef2f2;
-        border-color: #fecaca;
-        color: #991b1b;
-      }
-      .tok-verify-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.35rem;
       }
       .tok-details {
-        border: 1px solid #eceae3;
-        border-radius: 4px;
-        overflow: hidden;
+        border: 1px solid var(--line-2);
+        border-radius: 6px;
+        background: var(--surface);
       }
       .tok-details summary {
         cursor: pointer;
-        padding: 0.36rem 0.58rem;
-        background: #faf9f6;
-        font-size: 0.72rem;
+        padding: 0.5rem 0.7rem;
+        font-size: 0.74rem;
         font-weight: 600;
-        color: #3f3d37;
+        color: var(--ink-2);
       }
       .tok-details-body {
-        padding: 0.5rem;
-        border-top: 1px solid #eceae3;
+        padding: 0 0.7rem 0.65rem;
         display: flex;
         flex-direction: column;
-        gap: 0.45rem;
+        gap: 0.5rem;
+      }
+      .tok-pkce-details {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding-bottom: 0.4rem;
+      }
+      .tok-pkce-details summary {
+        cursor: pointer;
+        padding: 0.65rem 0.9rem;
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+      .tok-kv {
+        width: 100%;
+        border-collapse: collapse;
+        font-family: var(--mono);
+        font-size: 0.71rem;
+      }
+      .tok-kv td {
+        padding: 0.28rem 0.9rem;
+        border-top: 1px solid var(--line-2);
+        word-break: break-all;
+      }
+      .tok-kv td:first-child {
+        color: var(--muted);
+        width: 40%;
       }
       .tok-history {
         width: 100%;
         border-collapse: collapse;
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-family: var(--mono);
         font-size: 0.69rem;
-        border: 1px solid #eceae3;
+        border: 1px solid var(--line-2);
+        border-radius: 6px;
       }
       .tok-history th,
       .tok-history td {
-        padding: 0.3rem 0.45rem;
-        border-bottom: 1px solid #eceae3;
+        padding: 0.32rem 0.5rem;
         text-align: left;
+        border-top: 1px solid var(--line-2);
       }
       .tok-history th {
-        background: #faf9f6;
-        color: #716e66;
-        font-weight: 600;
-      }
-      .tok-muted {
-        color: #716e66;
-        font-size: 0.74rem;
-        line-height: 1.45;
+        color: var(--muted);
+        font-size: 0.66rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
       }
     </style>
   </head>
@@ -596,91 +715,117 @@
     </header>
 
     <main class="page-shell">
-      <section class="api-panel">
-        <div class="api-panel-head">
-          <div class="ws-tabs" role="tablist" aria-label="Workspace view">
-            <button type="button" class="ws-tab active" data-pane="api-lab" role="tab" aria-selected="true">
-              API &amp; Attack Lab
-            </button>
-            <button type="button" class="ws-tab" data-pane="session-tokens" role="tab" aria-selected="false">
-              Session &amp; Tokens
-              <span id="tok-countdown-pill" class="ws-tab-pill">--</span>
-            </button>
-          </div>
-          <p class="api-subtitle">
-            Target <code>{{.api_base_url}}</code> via Go server using the <code>HttpOnly</code> session
+      <div class="lab-header">
+        <div>
+          <h1 class="lab-title">Trigger a call, break the flow, watch the exchange</h1>
+          <p class="lab-sub">
+            Server-to-server calls from the Go client — every raw exchange lands in the Traffic
+            Observer, byte for byte.
           </p>
         </div>
+        <div class="lab-meta">
+          <span class="chip">Protected API <code>{{.api_base_url}}</code></span>
+          <span class="chip">Tokens held server-side behind an <code>HttpOnly</code> session</span>
+        </div>
+      </div>
 
-        <!-- Pane 1: API & Attack Lab -->
-        <div id="pane-api-lab" class="ws-pane active">
-          <div class="api-panel-body">
-            <div>
-              <div class="section-label">Protected Resource API</div>
-              <div class="btn-grid">
-                <button type="button" class="api-btn" data-target="public">
-                  GET /api/public
-                  <span>Public endpoint &mdash; no token sent</span>
-                </button>
-                <button type="button" class="api-btn" data-target="private">
-                  GET /api/private
-                  <span>Protected &mdash; sends session access token</span>
-                </button>
-                <button type="button" class="api-btn" data-target="private-scoped">
-                  GET /api/private-scoped
-                  <span>Requires scope: {{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}}</span>
-                </button>
-                <button type="button" class="api-btn danger" data-target="private-no-token">
-                  GET /api/private (no token)
-                  <span>Demonstrates 401 missing_token</span>
-                </button>
-                <button type="button" class="api-btn danger" data-target="private-tampered">
-                  GET /api/private (tampered)
-                  <span>Demonstrates 401 invalid_token</span>
-                </button>
-              </div>
+      <nav class="ws-tabs" role="tablist" aria-label="Lab view">
+        <button type="button" class="ws-tab active" data-pane="api-lab" role="tab" aria-selected="true">
+          Calls &amp; Scenarios
+        </button>
+        <button type="button" class="ws-tab" data-pane="session-tokens" role="tab" aria-selected="false">
+          Session &amp; Tokens
+          <span id="tok-countdown-pill" class="ws-tab-pill">--</span>
+        </button>
+      </nav>
+
+      <div id="api-status-bar" class="api-status-bar">
+        <span id="status-badge" class="badge">Ready</span>
+        <span id="request-info">Pick a scenario to fire a backchannel call — the raw exchange lands in the Traffic Observer{{if .observer_url}} at <code>{{.observer_url}}</code>{{end}}.</span>
+      </div>
+
+      <div id="pane-api-lab" class="ws-pane active">
+        <div class="lab-grid">
+          <section class="card" aria-label="Protected Resource API">
+            <header class="card-head">
+              <h2>Protected Resource API</h2>
+              <p>Five calls, each with a different token situation — expect the badge on the right.</p>
+            </header>
+            <div class="call-list">
+              <button type="button" class="api-btn" data-target="public">
+                <span class="method">GET</span>
+                <code>/api/public</code>
+                <span class="call-desc">no token sent</span>
+                <span class="expect ok">&#8594; 200</span>
+              </button>
+              <button type="button" class="api-btn" data-target="private">
+                <span class="method">GET</span>
+                <code>/api/private</code>
+                <span class="call-desc">sends the session access token</span>
+                <span class="expect ok">&#8594; 200</span>
+              </button>
+              <button type="button" class="api-btn" data-target="private-scoped">
+                <span class="method">GET</span>
+                <code>/api/private-scoped</code>
+                <span class="call-desc">requires scope: {{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}}</span>
+                <span class="expect warn">&#8594; 200 / 403</span>
+              </button>
+              <button type="button" class="api-btn" data-target="private-no-token">
+                <span class="method">GET</span>
+                <code>/api/private</code>
+                <span class="call-desc">goes without a token on purpose</span>
+                <span class="expect err">&#8594; 401</span>
+              </button>
+              <button type="button" class="api-btn" data-target="private-tampered">
+                <span class="method">GET</span>
+                <code>/api/private</code>
+                <span class="call-desc">sends a token with a broken signature</span>
+                <span class="expect err">&#8594; 401</span>
+              </button>
             </div>
+          </section>
 
-            <div class="section-divider">
-              <div class="section-label">Token Lifecycle &amp; OAuth Failure Scenarios</div>
-              <div class="btn-grid">
-                <button type="button" id="btn-refresh-token" class="api-btn accent">
-                  POST /oauth/refresh
-                  <span id="btn-refresh-sub">Exchange refresh_token for a new access_token</span>
-                </button>
-                <button type="button" id="btn-replay-code" class="api-btn danger">
-                  POST /oauth/replay-code
-                  <span>Replay consumed authorization code &rarr; invalid_grant</span>
-                </button>
-              </div>
-              <div class="relogin-strip">
-                <span class="relogin-label">Re-login scenarios:</span>
+          <section class="card" aria-label="Token lifecycle and failure scenarios">
+            <header class="card-head">
+              <h2>Token lifecycle &amp; failures</h2>
+              <p>Drive the OIDC token endpoint directly from the server side.</p>
+            </header>
+            <div class="call-list">
+              <button type="button" id="btn-refresh-token" class="api-btn">
+                <span class="method post">POST</span>
+                <code>/oauth/refresh</code>
+                <span class="call-desc" id="btn-refresh-sub">Exchange refresh_token for a new access_token</span>
+              </button>
+              <button type="button" id="btn-replay-code" class="api-btn">
+                <span class="method post">POST</span>
+                <code>/oauth/replay-code</code>
+                <span class="call-desc">re-send the consumed authorization code</span>
+                <span class="expect err">&#8594; invalid_grant</span>
+              </button>
+            </div>
+            <div class="relogin-box">
+              <div class="relogin-label">Re-login with a modified flow</div>
+              <div class="relogin-links">
                 <a class="relogin-link" href="/login?pkce=1&offline_access=1">PKCE + offline_access</a>
                 <a class="relogin-link" href="/login">Standard (no PKCE)</a>
-                <a class="relogin-link warn" href="/login?pkce=1&omit_audience=1">Omit audience (opaque token)</a>
-                <a class="relogin-link warn" href="/login?pkce=1&drop_scope=1">Drop {{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} (403)</a>
-                <a class="relogin-link danger" href="/login?pkce=1&break_state=1">Break state (CSRF 400)</a>
+                <a class="relogin-link warn" href="/login?pkce=1&omit_audience=1">Omit audience &#8594; opaque token</a>
+                <a class="relogin-link warn" href="/login?pkce=1&drop_scope=1">Drop {{if .required_scope}}{{.required_scope}}{{else}}read:messages{{end}} &#8594; 403</a>
+                <a class="relogin-link danger" href="/login?pkce=1&break_state=1">Break state &#8594; 400 CSRF</a>
               </div>
             </div>
-          </div>
-
-          <div id="api-status-bar" class="api-status-bar">
-            <span id="status-badge" class="badge">Ready</span>
-            <span id="request-info">Pick a scenario to trigger a backchannel call and watch the raw exchange live{{if .observer_url}} in the Traffic Observer at <code>{{.observer_url}}</code>{{else}} in the Traffic Observer (start it with <code>go run ./cmd/observer</code>){{end}}.</span>
-          </div>
+          </section>
         </div>
+      </div>
 
-        <!-- Pane 2: Session & Tokens -->
-        <div id="pane-session-tokens" class="ws-pane">
-          <div id="tok-panel-body" class="api-panel-body">
-            <p class="tok-muted">Loading session token state...</p>
-          </div>
+      <div id="pane-session-tokens" class="ws-pane">
+        <div id="tok-panel-body" class="tok-panel-body">
+          <p class="tok-muted">Loading session token state...</p>
         </div>
-      </section>
-
+      </div>
     </main>
 
     <script>
+
       (function () {
         const statusBarEl = document.getElementById("api-status-bar");
         const badgeEl = document.getElementById("status-badge");
@@ -829,14 +974,14 @@
                     data.request.url +
                     " (" +
                     data.request.token_mode +
-                    ") — inspect full request & response below.",
+                    ") — the full exchange lands in the Traffic Observer.",
                   false
                 );
               } else {
                 setStatus(
                   status,
                   data.status_text || String(status),
-                  "Completed — inspect full request & response below.",
+                  "Completed — the full exchange lands in the Traffic Observer.",
                   false
                 );
               }
@@ -862,7 +1007,7 @@
               setStatus(
                 200,
                 "200 Refreshed",
-                "Refresh #" + data.refresh_count + " succeeded — " + rot + " Inspect the backchannel token request below.",
+                "Refresh #" + data.refresh_count + " succeeded — " + rot + " The token request lands in the Traffic Observer.",
                 false
               );
               await loadSessionTokens();
@@ -889,7 +1034,7 @@
               setStatus(
                 status,
                 data.status_text || "HTTP " + status,
-                data.message || data.error || "Replay completed — inspect the backchannel token request below.",
+                data.message || data.error || "Replay completed — the token request lands in the Traffic Observer.",
                 Boolean(data.rejected) || status >= 400
               );
             } catch (err) {
@@ -1270,7 +1415,7 @@
             if (refreshSubEl && sessionState) {
               refreshSubEl.textContent = sessionState.refresh_token
                 ? "Exchange refresh_token for a new access_token (used " + (sessionState.refresh_count || 0) + "×)"
-                : "No refresh_token yet — re-login with offline_access below";
+                : "No refresh_token yet — re-login with offline_access";
             }
             renderSessionTokens(sessionState, data.jwks_entry_id || 0);
             if (!countdownTimer) {
@@ -1283,6 +1428,7 @@
 
         loadSessionTokens();
       })();
+
     </script>
   </body>
 </html>
