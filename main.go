@@ -43,7 +43,7 @@ func newServerMux(auth *Authenticator, traffic *TrafficRecorder) *http.ServeMux 
 	mux.HandleFunc("/", HomeHandler(auth))
 	mux.Handle("/login", traffic.WrapFrontchannel(LoginHandler(auth)))
 	mux.Handle("/callback", traffic.WrapFrontchannel(CallbackHandler(auth)))
-	mux.HandleFunc("/user", UserHandler(auth))
+	mux.Handle("/user", traffic.WrapFrontchannel(UserHandler(auth)))
 	mux.HandleFunc("/call-api", NewCallAPIHandler(apiBaseURL(), traffic.BackchannelClient("Client → Resource API", 5*time.Second)))
 	mux.HandleFunc("/session/tokens", SessionTokensHandler(auth, traffic))
 	mux.HandleFunc("/oauth/refresh", RefreshTokenHandler(auth))
