@@ -1,0 +1,82 @@
+package main
+
+import (
+	"encoding/json"
+	"html/template"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/joho/godotenv"
+
+	"myapp/internal/traffic"
+)
+
+// writeJSON is the observer's small JSON helper (the client has its own).
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	_ = enc.Encode(v)
+}
+
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+// uiHandler renders the observer page.
+func uiHandler(tmpl *template.Template, clientBaseURL string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := tmpl.ExecuteTemplate(w, "index.html", map[string]any{
+			"client_base_url": clientBaseURL,
+		}); err != nil {
+			http.Error(w, "Internal error", http.StatusInternalServerError)
+			log.Printf("render index.html: %v", err)
+		}
+	}
+}
+
+func main() {
+	// .env is optional; also try the repo root so `go run ./cmd/observer`
+	// picks up OBSERVER_ADDR / CLIENT_BASE_URL from a root .env file.
+	// godotenv.Load never overrides variables that are already set.
+	_ = godotenv.Load()
+	_ = godotenv.Load("../../.env")
+
+	addr := envOr("OBSERVER_ADDR", "127.0.0.1:4000")
+	clientBaseURL := envOr("CLIENT_BASE_URL", "http://localhost:3000")
+
+	recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
+	templates := template.Must(template.ParseGlob("templates/*.html"))
+
+	mux := http.NewServeMux()
+	mux.Handle("/", uiHandler(templates, clientBaseURL))
+	mux.Handle("/traffic", traffic.TrafficHandler(recorder))
+	mux.Handle("/traffic/stream", traffic.TrafficStreamHandler(recorder))
+	mux.Handle(traffic.IngestPath, IngestHandler(recorder))
+	mux.Handle("/jwt/verify", JWTVerifyProxy(clientBaseURL, &http.Client{Timeout: 15 * time.Second}))
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	log.Printf("OIDC Anatomy Traffic Observer listening on http://%s/", addr)
+	log.Printf("  Watching client: %s (open the client in one tab, this page in another)", clientBaseURL)
+	log.Printf("  Ingest endpoint: POST http://%s%s (set OBSERVER_URL=http://localhost:4000 on the client)", addr, traffic.IngestPath)
+
+	if err := srv.ListenAndServe(); err != nil {
+		log.Fatalf("observer server error: %v", err)
+	}
+}

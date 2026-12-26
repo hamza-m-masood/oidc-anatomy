@@ -1,4 +1,4 @@
-package main
+package traffic
 
 import (
 	"bytes"
@@ -12,7 +12,8 @@ import (
 )
 
 const (
-	defaultMaxTrafficEntries = 200
+	// DefaultMaxTrafficEntries bounds how many exchanges a recorder keeps.
+	DefaultMaxTrafficEntries = 200
 	defaultMaxCaptureBytes   = 256 << 10 // 256 KiB per captured body
 )
 
@@ -61,9 +62,10 @@ type TrafficRecorder struct {
 }
 
 // NewTrafficRecorder creates a TrafficRecorder bounded to maxEntries exchanges.
+// maxEntries <= 0 falls back to DefaultMaxTrafficEntries.
 func NewTrafficRecorder(maxEntries int) *TrafficRecorder {
 	if maxEntries <= 0 {
-		maxEntries = defaultMaxTrafficEntries
+		maxEntries = DefaultMaxTrafficEntries
 	}
 	return &TrafficRecorder{
 		maxEntries:      maxEntries,
@@ -178,6 +180,31 @@ func (tr *TrafficRecorder) List() []TrafficEntry {
 func (tr *TrafficRecorder) Clear() {
 	tr.mu.Lock()
 	tr.entries = tr.entries[:0]
+	tr.notifyLocked()
+	tr.mu.Unlock()
+}
+
+// Upsert stores entry under its ID, replacing an existing entry with the same
+// ID and notifying subscribers. Forwarded captures arrive twice (once in-flight
+// from Begin, once completed), so the ingest side can blindly upsert.
+func (tr *TrafficRecorder) Upsert(entry TrafficEntry) {
+	tr.mu.Lock()
+	replaced := false
+	for i := range tr.entries {
+		if tr.entries[i].ID == entry.ID {
+			tr.entries[i] = deepCopyEntry(entry)
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		tr.entries = append(tr.entries, deepCopyEntry(entry))
+		if len(tr.entries) > tr.maxEntries {
+			drop := len(tr.entries) - tr.maxEntries
+			copy(tr.entries, tr.entries[drop:])
+			tr.entries = tr.entries[:tr.maxEntries]
+		}
+	}
 	tr.notifyLocked()
 	tr.mu.Unlock()
 }
@@ -304,22 +331,31 @@ func (rt *recordingRoundTripper) RoundTrip(req *http.Request) (*http.Response, e
 	return resp, nil
 }
 
+// writeJSON writes a no-store JSON response.
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	_ = enc.Encode(v)
+}
+
 // TrafficHandler serves GET /traffic (list exchanges) and DELETE /traffic (clear log).
 func TrafficHandler(recorder *TrafficRecorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		switch r.Method {
 		case http.MethodGet:
-			writeProxyJSON(w, http.StatusOK, map[string]any{
+			writeJSON(w, http.StatusOK, map[string]any{
 				"entries": recorder.List(),
 			})
 		case http.MethodDelete:
 			recorder.Clear()
-			writeProxyJSON(w, http.StatusOK, map[string]any{
+			writeJSON(w, http.StatusOK, map[string]any{
 				"entries": []TrafficEntry{},
 			})
 		default:
-			writeProxyJSON(w, http.StatusMethodNotAllowed, map[string]string{
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
 				"error":   "method_not_allowed",
 				"message": "Use GET or DELETE /traffic",
 			})
@@ -331,7 +367,7 @@ func TrafficHandler(recorder *TrafficRecorder) http.HandlerFunc {
 func TrafficStreamHandler(recorder *TrafficRecorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			writeProxyJSON(w, http.StatusMethodNotAllowed, map[string]string{
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
 				"error":   "method_not_allowed",
 				"message": "Use GET /traffic/stream",
 			})
@@ -536,6 +572,8 @@ func describeExchange(channel ChannelType, path string) string {
 			return "Authorization Callback"
 		case "/user":
 			return "User Page (Post-Login)"
+		case "/lab":
+			return "API & Attack Lab"
 		case "/logout":
 			return "Logout Redirect"
 		default:

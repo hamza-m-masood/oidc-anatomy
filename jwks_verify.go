@@ -1,6 +1,8 @@
 package main
 
 import (
+	"myapp/internal/traffic"
+
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -65,15 +67,15 @@ type JWTVerificationResult struct {
 // the TrafficRecorder (matching an optional discovered jwksURI or standard JWKS
 // endpoint paths such as /jwks.json, /certs, or /keys) and returns the parsed
 // JWKS along with its TrafficRecorder entry ID.
-func FindCapturedJWKS(traffic *TrafficRecorder, jwksURI ...string) (*JWKS, int64) {
-	if traffic == nil {
+func FindCapturedJWKS(rec *traffic.TrafficRecorder, jwksURI ...string) (*JWKS, int64) {
+	if rec == nil {
 		return nil, 0
 	}
 	targetURI := ""
 	if len(jwksURI) > 0 {
 		targetURI = strings.TrimSpace(jwksURI[0])
 	}
-	entries := traffic.List()
+	entries := rec.List()
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
 		if !e.Completed || e.StatusCode != http.StatusOK || e.ResponseBody == "" {

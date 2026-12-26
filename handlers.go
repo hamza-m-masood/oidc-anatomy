@@ -1,6 +1,8 @@
 package main
 
 import (
+	"myapp/internal/traffic"
+
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/gob"
@@ -37,6 +39,15 @@ func initSessionStore() {
 // HomeHandler renders the home page or redirects to /user if already logged in.
 func HomeHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// "/" is the mux catch-all, but this handler only owns the home page.
+		// Anything else (favicon.ico, typos, probes) must 404 — returning a
+		// redirect here once made Chrome's favicon fetch bounce onto /user,
+		// producing a phantom duplicate /user entry in the Traffic Observer.
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+
 		session, _ := store.Get(r, "hamza-session")
 		if session.Values["profile"] != nil {
 			http.Redirect(w, r, "/user", http.StatusSeeOther)
@@ -148,12 +159,12 @@ func CallbackHandler(auth *Authenticator) http.HandlerFunc {
 
 		if oauthErr := r.URL.Query().Get("error"); oauthErr != "" {
 			renderCallbackError(w, http.StatusBadRequest, callbackErrorData{
-				StatusCode:  http.StatusBadRequest,
-				ErrorCode:   oauthErr,
-				Title:       "Authorization Server Returned an Error",
-				Message:     r.URL.Query().Get("error_description"),
-				Hint:        "Inspect the frontchannel /callback query parameters in the Traffic Inspector below.",
-				ReturnPath:  callbackReturnPath(session),
+				StatusCode: http.StatusBadRequest,
+				ErrorCode:  oauthErr,
+				Title:      "Authorization Server Returned an Error",
+				Message:    r.URL.Query().Get("error_description"),
+				Hint:       "Inspect the frontchannel /callback query parameters in the Traffic Inspector below.",
+				ReturnPath: callbackReturnPath(session),
 			})
 			return
 		}
@@ -353,42 +364,70 @@ func renderCallbackError(w http.ResponseWriter, status int, data callbackErrorDa
 	}
 }
 
-// UserHandler displays the authenticated user's profile and API demo panel.
+// profilePageData assembles the template data shared by the profile and lab pages.
+func profilePageData(auth *Authenticator, profile map[string]interface{}) map[string]interface{} {
+	reqScope := apiRequiredScope()
+	aud := oidcAudience()
+	providerHost := ""
+	if auth != nil {
+		if auth.RequiredScope != "" {
+			reqScope = auth.RequiredScope
+		}
+		aud = auth.Audience
+		providerHost = auth.ProviderHost()
+	}
+	return map[string]interface{}{
+		"picture":        profile["picture"],
+		"name":           profile["name"],
+		"nickname":       profile["nickname"],
+		"email":          profile["email"],
+		"api_base_url":   apiBaseURL(),
+		"required_scope": reqScope,
+		"audience":       aud,
+		"provider_host":  providerHost,
+		"observer_url":   observerURL(),
+	}
+}
+
+// UserHandler displays the authenticated user's profile page.
 func UserHandler(auth *Authenticator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		session, _ := store.Get(r, "hamza-session")
-		profile, ok := session.Values["profile"].(map[string]interface{})
+		profile, ok := sessionProfile(r)
 		if !ok {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
 
-		reqScope := apiRequiredScope()
-		aud := oidcAudience()
-		providerHost := ""
-		if auth != nil {
-			if auth.RequiredScope != "" {
-				reqScope = auth.RequiredScope
-			}
-			aud = auth.Audience
-			providerHost = auth.ProviderHost()
-		}
-
-		data := map[string]interface{}{
-			"picture":        profile["picture"],
-			"name":           profile["name"],
-			"nickname":       profile["nickname"],
-			"email":          profile["email"],
-			"api_base_url":   apiBaseURL(),
-			"required_scope": reqScope,
-			"audience":       aud,
-			"provider_host":  providerHost,
-		}
-
+		data := profilePageData(auth, profile)
 		if err := templates.ExecuteTemplate(w, "user.html", data); err != nil {
 			http.Error(w, "Internal error", http.StatusInternalServerError)
 		}
 	}
+}
+
+// LabHandler displays the API & Attack Lab: the client page whose backchannel
+// calls you watch in the Traffic Observer.
+func LabHandler(auth *Authenticator) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		profile, ok := sessionProfile(r)
+		if !ok {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+
+		data := profilePageData(auth, profile)
+		if err := templates.ExecuteTemplate(w, "lab.html", data); err != nil {
+			http.Error(w, "Internal error", http.StatusInternalServerError)
+		}
+	}
+}
+
+// sessionProfile returns the profile claims stored in the browser session, or
+// false when the visitor has not signed in yet.
+func sessionProfile(r *http.Request) (map[string]interface{}, bool) {
+	session, _ := store.Get(r, "hamza-session")
+	profile, ok := session.Values["profile"].(map[string]interface{})
+	return profile, ok
 }
 
 type apiDemoTarget struct {
@@ -523,6 +562,12 @@ func apiBaseURL() string {
 	return "http://localhost:" + apiPort
 }
 
+// observerURL returns the Traffic Observer address the client forwards to
+// (OBSERVER_URL), or "" when the observer is disabled.
+func observerURL() string {
+	return strings.TrimRight(strings.TrimSpace(os.Getenv("OBSERVER_URL")), "/")
+}
+
 func apiRequiredScope() string {
 	if val := os.Getenv("API_REQUIRED_SCOPE"); val != "" {
 		return val
@@ -542,7 +587,7 @@ func writeProxyJSON(w http.ResponseWriter, status int, payload any) {
 
 // SessionTokensHandler returns the authenticated session's tokens and login flow
 // metadata for the Session & Token Inspector UI.
-func SessionTokensHandler(auth *Authenticator, traffic *TrafficRecorder) http.HandlerFunc {
+func SessionTokensHandler(auth *Authenticator, rec *traffic.TrafficRecorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet {
@@ -584,7 +629,7 @@ func SessionTokensHandler(auth *Authenticator, traffic *TrafficRecorder) http.Ha
 			jwksURI = auth.JWKSURI()
 		}
 
-		_, jwksEntryID := FindCapturedJWKS(traffic, jwksURI)
+		_, jwksEntryID := FindCapturedJWKS(rec, jwksURI)
 
 		writeProxyJSON(w, http.StatusOK, map[string]any{
 			"session":        sd,
@@ -758,7 +803,7 @@ func ReplayAuthCodeHandler(auth *Authenticator) http.HandlerFunc {
 
 // VerifyJWTHandler cryptographically verifies a JWT signature against the JWKS
 // captured in the TrafficRecorder (or fetches the discovered jwks_uri on demand).
-func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.HandlerFunc {
+func VerifyJWTHandler(auth *Authenticator, rec *traffic.TrafficRecorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -799,7 +844,7 @@ func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.Handle
 		if auth != nil {
 			jwksURI = auth.JWKSURI()
 		}
-		jwks, entryID := FindCapturedJWKS(traffic, jwksURI)
+		jwks, entryID := FindCapturedJWKS(rec, jwksURI)
 		if jwks == nil && auth != nil {
 			fetched, err := auth.FetchJWKS(r.Context())
 			if err != nil {
@@ -810,7 +855,7 @@ func VerifyJWTHandler(auth *Authenticator, traffic *TrafficRecorder) http.Handle
 				return
 			}
 			jwks = fetched
-			if _, freshID := FindCapturedJWKS(traffic, auth.JWKSURI()); freshID > 0 {
+			if _, freshID := FindCapturedJWKS(rec, auth.JWKSURI()); freshID > 0 {
 				entryID = freshID
 			}
 		}

@@ -5,9 +5,13 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
+
+	"myapp/internal/traffic"
 )
 
 var templates *template.Template
@@ -18,8 +22,8 @@ func main() {
 
 	initSessionStore()
 
-	traffic := NewTrafficRecorder(defaultMaxTrafficEntries)
-	oidcClient := traffic.BackchannelClient("Client → OIDC Provider", 15*time.Second)
+	recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
+	oidcClient := recorder.BackchannelClient("Client → OIDC Provider", 15*time.Second)
 
 	initCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	auth, err := NewAuthenticator(initCtx, oidcClient)
@@ -30,7 +34,18 @@ func main() {
 
 	templates = template.Must(template.ParseGlob("templates/*.html"))
 
-	mux := newServerMux(auth, traffic)
+	mux := newServerMux(auth, recorder)
+
+	// Traffic Observer: forward captured exchanges to the standalone observer
+	// UI (go run ./cmd/observer). Disabled when OBSERVER_URL is unset.
+	observerURL := strings.TrimRight(strings.TrimSpace(os.Getenv("OBSERVER_URL")), "/")
+	if observerURL != "" {
+		forwarder := traffic.NewForwarder(recorder, observerURL, nil)
+		go forwarder.Run(context.Background())
+		log.Printf("Forwarding captured traffic to the Traffic Observer at %s", observerURL)
+	} else {
+		log.Print("Traffic Observer disabled (set OBSERVER_URL=http://localhost:4000 to view captured traffic)")
+	}
 
 	log.Printf("OIDC Anatomy listening on http://localhost:3000/ (provider: %s)", auth.IssuerURL)
 	if err := http.ListenAndServe("0.0.0.0:3000", mux); err != nil {
@@ -38,19 +53,18 @@ func main() {
 	}
 }
 
-func newServerMux(auth *Authenticator, traffic *TrafficRecorder) *http.ServeMux {
+func newServerMux(auth *Authenticator, recorder *traffic.TrafficRecorder) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", HomeHandler(auth))
-	mux.Handle("/login", traffic.WrapFrontchannel(LoginHandler(auth)))
-	mux.Handle("/callback", traffic.WrapFrontchannel(CallbackHandler(auth)))
-	mux.Handle("/user", traffic.WrapFrontchannel(UserHandler(auth)))
-	mux.HandleFunc("/call-api", NewCallAPIHandler(apiBaseURL(), traffic.BackchannelClient("Client → Resource API", 5*time.Second)))
-	mux.HandleFunc("/session/tokens", SessionTokensHandler(auth, traffic))
+	mux.Handle("/login", recorder.WrapFrontchannel(LoginHandler(auth)))
+	mux.Handle("/callback", recorder.WrapFrontchannel(CallbackHandler(auth)))
+	mux.Handle("/user", recorder.WrapFrontchannel(UserHandler(auth)))
+	mux.Handle("/lab", recorder.WrapFrontchannel(LabHandler(auth)))
+	mux.HandleFunc("/call-api", NewCallAPIHandler(apiBaseURL(), recorder.BackchannelClient("Client → Resource API", 5*time.Second)))
+	mux.HandleFunc("/session/tokens", SessionTokensHandler(auth, recorder))
 	mux.HandleFunc("/oauth/refresh", RefreshTokenHandler(auth))
 	mux.HandleFunc("/oauth/replay-code", ReplayAuthCodeHandler(auth))
-	mux.HandleFunc("/jwt/verify", VerifyJWTHandler(auth, traffic))
-	mux.Handle("/logout", traffic.WrapFrontchannel(LogoutHandler(auth)))
-	mux.HandleFunc("/traffic", TrafficHandler(traffic))
-	mux.HandleFunc("/traffic/stream", TrafficStreamHandler(traffic))
+	mux.HandleFunc("/jwt/verify", VerifyJWTHandler(auth, recorder))
+	mux.Handle("/logout", recorder.WrapFrontchannel(LogoutHandler(auth)))
 	return mux
 }

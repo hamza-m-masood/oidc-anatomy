@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/gorilla/sessions"
+
+	"myapp/internal/traffic"
 )
 
 func signTestRS256JWT(t *testing.T, priv *rsa.PrivateKey, kid string, claims map[string]any) string {
@@ -467,7 +469,7 @@ func TestFullPKCECallbackRefreshReplayAndVerifyFlow(t *testing.T) {
 	}))
 	defer oidcSrv.Close()
 
-	recorder := NewTrafficRecorder(50)
+	recorder := traffic.NewTrafficRecorder(50)
 	recordedClient := &http.Client{
 		Transport: recorder.WrapBackchannel(oidcSrv.Client().Transport, "Client → OIDC Provider"),
 	}
@@ -727,17 +729,39 @@ func TestRenderAllLearningTemplates(t *testing.T) {
 		}
 	}
 
-	var userBuf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&userBuf, "user.html", map[string]any{
+	profileData := map[string]any{
 		"name":           "Ada",
+		"email":          "ada@example.com",
 		"api_base_url":   "http://localhost:8080",
 		"required_scope": "read:messages",
-	}); err != nil {
+		"observer_url":   "http://localhost:4000",
+	}
+
+	// /user is now the clean profile page: it says hello and links to the lab
+	// and the observer, and embeds no attack-lab machinery.
+	var userBuf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&userBuf, "user.html", profileData); err != nil {
 		t.Fatalf("render user.html: %v", err)
 	}
-	for _, want := range []string{"pane-session-tokens", "btn-refresh-token", "btn-replay-code", "Verify vs. JWKS", "selectTrafficEntry"} {
+	for _, want := range []string{"Hello, Ada", "ada@example.com", `href="/lab"`, "http://localhost:4000"} {
 		if !strings.Contains(userBuf.String(), want) {
 			t.Errorf("user.html missing %q", want)
+		}
+	}
+	for _, banned := range []string{"btn-refresh-token", "pane-session-tokens", "traffic-inspector"} {
+		if strings.Contains(userBuf.String(), banned) {
+			t.Errorf("user.html should not contain %q (moved to lab.html)", banned)
+		}
+	}
+
+	// The API & Attack Lab lives on its own page now.
+	var labBuf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&labBuf, "lab.html", profileData); err != nil {
+		t.Fatalf("render lab.html: %v", err)
+	}
+	for _, want := range []string{"pane-session-tokens", "btn-refresh-token", "btn-replay-code", "Verify vs. JWKS", `href="/user"`, "Traffic Observer"} {
+		if !strings.Contains(labBuf.String(), want) {
+			t.Errorf("lab.html missing %q", want)
 		}
 	}
 
@@ -753,9 +777,16 @@ func TestRenderAllLearningTemplates(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("render callback_error.html: %v", err)
 	}
-	for _, want := range []string{"Expected state (session)", "expected-abc", "tampered-xyz", "traffic-inspector"} {
+	for _, want := range []string{"Expected state (session)", "expected-abc", "tampered-xyz"} {
 		if !strings.Contains(errBuf.String(), want) {
 			t.Errorf("callback_error.html missing %q", want)
+		}
+	}
+	// The Traffic Inspector now lives on the standalone observer (:4000),
+	// so client pages must no longer embed it.
+	for _, page := range []string{homeBuf.String(), userBuf.String(), errBuf.String()} {
+		if strings.Contains(page, "traffic-inspector") {
+			t.Errorf("client page still embeds the traffic inspector")
 		}
 	}
 }

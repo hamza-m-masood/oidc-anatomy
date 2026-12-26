@@ -1,12 +1,10 @@
-package main
+package traffic
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -371,42 +369,5 @@ func TestTrafficHandlersAndSSEStream(t *testing.T) {
 	afterClear := readSnapshot()
 	if len(afterClear) != 0 {
 		t.Fatalf("expected 0 entries in SSE snapshot after clear, got %d", len(afterClear))
-	}
-}
-
-func TestTemplatesRenderWithTrafficInspector(t *testing.T) {
-	tmpl, err := template.ParseGlob("templates/*.html")
-	if err != nil {
-		t.Fatalf("parse templates: %v", err)
-	}
-
-	var homeBuf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&homeBuf, "home.html", nil); err != nil {
-		t.Fatalf("render home.html: %v", err)
-	}
-	homeHTML := homeBuf.String()
-	for _, want := range []string{`id="traffic-inspector"`, "Backchannel", "Frontchannel", `/traffic/stream`} {
-		if !strings.Contains(homeHTML, want) {
-			t.Errorf("home.html missing %q", want)
-		}
-	}
-
-	var userBuf bytes.Buffer
-	userData := map[string]any{
-		"picture":        "https://example.com/avatar.png",
-		"name":           "Demo User",
-		"nickname":       "demo",
-		"email":          "demo@example.com",
-		"api_base_url":   "http://localhost:8080",
-		"required_scope": "read:messages",
-	}
-	if err := tmpl.ExecuteTemplate(&userBuf, "user.html", userData); err != nil {
-		t.Fatalf("render user.html: %v", err)
-	}
-	userHTML := userBuf.String()
-	for _, want := range []string{`id="traffic-inspector"`, "Backchannel", "Frontchannel", "refreshTrafficInspector"} {
-		if !strings.Contains(userHTML, want) {
-			t.Errorf("user.html missing %q", want)
-		}
 	}
 }
