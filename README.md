@@ -182,8 +182,8 @@ curl -i -H "Authorization: Bearer <ACCESS_TOKEN>" http://localhost:8080/api/priv
 
 The **Traffic Observer** (`cmd/observer`) is a standalone server that watches the client without participating in the flow — like `mitmproxy`, but purpose-built for this lab. The client forwards every captured exchange to the observer's ingest endpoint (`POST /internal/entries`) and keeps no traffic UI of its own, so its pages stay plain OAuth pages.
 
-- **Backchannel (Blue — Server ↔ Server)**: Captures outgoing HTTP requests from the Go web client to the OIDC provider (`/.well-known/openid-configuration`, token endpoint, JWKS URI, userinfo endpoint) and the Resource Server API (`/api/*`), along with their incoming responses.
-- **Frontchannel (Ochre — Browser ↔ Client)**: Captures browser-mediated OAuth hops hitting the Go client (`/login`, `/callback`, `/logout`), including query parameters, cookies, and `Location` redirects.
+- **Backchannel (Blue — Server → Server)**: Captures server-to-server HTTP requests from the Go web client to the OIDC provider (`/.well-known/openid-configuration`, token endpoint, JWKS URI, userinfo endpoint) and the Resource Server API (`/api/*`), together with the responses returned.
+- **Frontchannel (Ochre — Browser → Client)**: Captures browser-mediated OAuth hops hitting the Go client (`/login`, `/callback`, `/logout`), including query parameters, cookies, and `Location` redirects. The exchange is shown as the browser's `Browser → Client` request followed by the client's `Client → Browser` response.
 - Includes live SSE updates (`GET /traffic/stream`), `All` / `Backchannel` / `Frontchannel` filters, parsed form/query/redirect tables, and collapsible decoded JWT inspection with one-click JWKS signature verification.
 - The observer's **Verify JWT** button is proxied back into the client (`CLIENT_BASE_URL` + `/jwt/verify`), so signature verification — and any JWKS fetch it triggers — happens inside the client and shows up in the traffic you are watching.
 

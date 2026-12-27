@@ -124,13 +124,13 @@ Walk a login: browser -> Identity -> Auth0 -> back. In the Observer:
 | # | Channel | Flow | Label | What it is |
 |---|---|---|---|---|
 | 1 | backchannel | Component → IdP | OIDC Discovery | first component to fetch `/.well-known/openid-configuration` |
-| 2 | frontchannel | Browser ↔ IdP | Authorization Redirect | the browser's `/authorize` hop (state, **nonce** and PKCE params visible in the URL) |
+| 2 | frontchannel | Browser → IdP | Authorization Redirect | the browser's `/authorize` hop (state, **nonce** and PKCE params visible in the URL) |
 | 3 | backchannel | Component → IdP | Token Exchange | the component's `POST /token` with `client_secret` (and PKCE verifier) |
 | 4 | backchannel | Component → IdP | JWKS Public Keys | fetched to validate the ID token signature |
 | 5 | backchannel | Component → IdP | UserInfo Lookup | profile claims for the session |
 | 6 | backchannel | Component → IdP | Token Revocation | on logout (watch Auth0's revocation audience dance) |
 
-The browser's login page and consent hops (browser ↔ IdP) appear too, if the
+The browser's login page and consent hops (browser → IdP) appear too, if the
 *user's* browser also uses the proxy - configure the system proxy or run the
 browser through it. Those hops are invisible to any client-side recorder;
 this is the only vantage point that sees the whole dance.

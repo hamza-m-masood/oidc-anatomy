@@ -29,8 +29,8 @@ func TestIngestHandlerUpsertsByEntryID(t *testing.T) {
 		return resp.StatusCode
 	}
 
-	inflight := `{"entries":[{"id":7,"channel":"frontchannel","flow":"Browser ↔ Client","summary":"Authorization Callback","method":"GET","url":"http://localhost:3000/callback","host":"localhost:3000","path":"/callback","completed":false}]}`
-	completed := `{"entries":[{"id":7,"channel":"frontchannel","flow":"Browser ↔ Client","summary":"Authorization Callback","method":"GET","url":"http://localhost:3000/callback","host":"localhost:3000","path":"/callback","status_code":307,"response_body":"moved","completed":true}]}`
+	inflight := `{"entries":[{"id":7,"channel":"frontchannel","flow":"Browser → Client","summary":"Authorization Callback","method":"GET","url":"http://localhost:3000/callback","host":"localhost:3000","path":"/callback","completed":false}]}`
+	completed := `{"entries":[{"id":7,"channel":"frontchannel","flow":"Browser → Client","summary":"Authorization Callback","method":"GET","url":"http://localhost:3000/callback","host":"localhost:3000","path":"/callback","status_code":307,"response_body":"moved","completed":true}]}`
 
 	if code := post(inflight); code != http.StatusOK {
 		t.Fatalf("ingest inflight: status %d", code)
@@ -134,6 +134,16 @@ func TestObserverTemplatesRender(t *testing.T) {
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("index.html missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		"Incoming Request",
+		"Outgoing Request",
+		"Incoming Response",
+		"Outgoing Response",
+	} {
+		if strings.Contains(html, unwanted) {
+			t.Errorf("index.html still uses ambiguous %q wording", unwanted)
 		}
 	}
 }
