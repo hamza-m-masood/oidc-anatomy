@@ -484,6 +484,33 @@
     flex-shrink: 0;
   }
 
+  .ti-item-flow {
+    font-family: var(--ti-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ti-ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ti-item-flow.browser {
+    color: var(--ti-flow-browser);
+  }
+
+  .ti-item-flow.oidc {
+    color: var(--ti-flow-oidc);
+  }
+
+  .ti-item-flow.api {
+    color: var(--ti-flow-api);
+  }
+
+  .ti-item-flow.resource {
+    color: var(--ti-flow-resource);
+  }
+
   .ti-status {
     display: inline-flex;
     align-items: center;
@@ -779,9 +806,9 @@
   }
 
   .ti-block-sub {
-    font-family: var(--ti-mono);
-    font-size: 0.71rem;
-    color: var(--ti-ink-3);
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--ti-ink-2);
   }
 
   .ti-block-content {
@@ -1768,6 +1795,13 @@
           escapeHtml(entry.id) +
           "</span>" +
           "</div>" +
+          (entry.flow
+            ? '<div class="ti-item-flow ' +
+              kind +
+              '">' +
+              escapeHtml(flowChipText(entry.flow)) +
+              "</div>"
+            : "") +
           "</button>";
       }
 
@@ -1829,17 +1863,13 @@
       // Always name both ends of the exchange instead of relying on
       // "incoming"/"outgoing", which depend on whose point of view you take.
       // Request: requester → responder. Response: responder → requester.
+      // Name both ends explicitly in words ("from Client to Protected
+      // Resource") rather than relying on incoming/outgoing or bare arrows.
       const flowParts = splitFlow(entry.flow);
-      const reqSub = flowParts
-        ? flowParts[0] + " → " + flowParts[1]
-        : isBack
-          ? "Client → " + (entry.host || "upstream")
-          : "Browser → Client";
-      const respSub = flowParts
-        ? flowParts[1] + " → " + flowParts[0]
-        : isBack
-          ? (entry.host || "upstream") + " → Client"
-          : "Client → Browser";
+      const flowFrom = flowParts ? flowParts[0] : isBack ? "Client" : "Browser";
+      const flowTo = flowParts ? flowParts[1] : isBack ? (entry.host || "upstream") : "Client";
+      const reqSub = "from " + flowFrom + " to " + flowTo;
+      const respSub = "from " + flowTo + " to " + flowFrom;
 
       const reqTitle = "Request";
       const reqDirClass = "request";

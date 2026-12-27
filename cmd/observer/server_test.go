@@ -153,6 +153,9 @@ func TestObserverTemplatesRender(t *testing.T) {
 	if !strings.Contains(html, "ti-flow-arrow") {
 		t.Error("index.html should render the enlarged flow arrow in the detail panel")
 	}
+	if !strings.Contains(html, "ti-item-flow") {
+		t.Error("index.html should name the flow direction in each list row")
+	}
 }
 
 func TestObserverFaviconAssetsEmbedded(t *testing.T) {
