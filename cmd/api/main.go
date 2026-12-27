@@ -53,7 +53,7 @@ func main() {
 	oidcHTTPClient := &http.Client{Timeout: 15 * time.Second}
 	if observerURL := config.ObserverURL(); observerURL != "" {
 		recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
-		oidcHTTPClient = recorder.BackchannelClient("Resource → OIDC Provider", 15*time.Second)
+		oidcHTTPClient = recorder.BackchannelClient("Protected Resource → OIDC Provider", 15*time.Second)
 		forwarder := traffic.NewForwarderWithSource(recorder, observerURL, nil, "resource")
 		go forwarder.Run(context.Background())
 		log.Printf("Forwarding the resource's OIDC calls to the Traffic Observer at %s", observerURL)

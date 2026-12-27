@@ -116,7 +116,7 @@ func TestBackchannelTruncationPreservesFullStream(t *testing.T) {
 	defer upstream.Close()
 
 	client := &http.Client{
-		Transport: recorder.WrapBackchannel(upstream.Client().Transport, "Client → Resource API"),
+		Transport: recorder.WrapBackchannel(upstream.Client().Transport, "Client → Protected Resource"),
 	}
 
 	resp, err := client.Post(upstream.URL+"/api/private", "text/plain", strings.NewReader(largeReq))
@@ -154,7 +154,7 @@ func TestBackchannelRecordsTransportErrors(t *testing.T) {
 	client := &http.Client{
 		Transport: recorder.WrapBackchannel(roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			return nil, errors.New("connection refused")
-		}), "Client → Resource API"),
+		}), "Client → Protected Resource"),
 	}
 
 	_, err := client.Get("http://localhost:9999/api/private")
@@ -261,7 +261,7 @@ func TestTrafficRecorderRingBufferEviction(t *testing.T) {
 				Header:     make(http.Header),
 				Body:       io.NopCloser(strings.NewReader("ok")),
 			}, nil
-		}), "Client → Resource API"),
+		}), "Client → Protected Resource"),
 	}
 
 	for _, path := range []string{"/api/1", "/api/2", "/api/3"} {

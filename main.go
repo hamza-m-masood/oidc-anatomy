@@ -66,7 +66,7 @@ func newServerMux(auth *Authenticator, recorder *traffic.TrafficRecorder) *http.
 	mux.Handle("/callback", recorder.WrapFrontchannel(CallbackHandler(auth)))
 	mux.Handle("/user", recorder.WrapFrontchannel(UserHandler(auth)))
 	mux.Handle("/lab", recorder.WrapFrontchannel(LabHandler(auth)))
-	mux.HandleFunc("/call-api", NewCallAPIHandler(apiBaseURL(), recorder.BackchannelClient("Client → Resource API", 5*time.Second)))
+	mux.HandleFunc("/call-api", NewCallAPIHandler(apiBaseURL(), recorder.BackchannelClient("Client → Protected Resource", 5*time.Second)))
 	mux.HandleFunc("/session/tokens", SessionTokensHandler(auth, recorder))
 	mux.HandleFunc("/oauth/refresh", RefreshTokenHandler(auth))
 	mux.HandleFunc("/oauth/replay-code", ReplayAuthCodeHandler(auth))

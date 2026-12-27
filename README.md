@@ -27,6 +27,7 @@ Against your real provider (Auth0 or any OIDC IdP), everything comes from `.env`
 ```bash
 cp .env.example .env    # fill in issuer, client id/secret, audience
 make run                 # client + Observer + API, one Ctrl+C to stop
+make pull-run            # git pull + rebuild + run, all in one command
 ```
 
 Individual pieces (`make help` lists everything):
@@ -132,7 +133,7 @@ streams into the observer live while you click through the login flow.
 
 ## API Endpoints (`:8080`)
 
-> With `OBSERVER_URL` set, the protected resource also forwards the OIDC calls it makes itself - discovery and JWKS fetches for token validation, labelled `Resource → OIDC Provider` in the Observer, next to the client's `Client → OIDC Provider` and `Client → Resource API` entries. Client and resource fetching the same JWKS is Part 7's validation story happening twice.
+> With `OBSERVER_URL` set, the protected resource also forwards the OIDC calls it makes itself - discovery and JWKS fetches for token validation, labelled `Protected Resource → OIDC Provider` in the Observer, next to the client's `Client → OIDC Provider` and `Client → Protected Resource` entries. Client and protected resource fetching the same JWKS is Part 7's validation story happening twice.
 
 | Endpoint | Auth Required | Behavior |
 |---|---|---|

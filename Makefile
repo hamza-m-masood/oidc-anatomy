@@ -2,6 +2,7 @@
 #
 #   make demo      the whole stack against the built-in fake IdP (no Auth0 needed)
 #   make run       the whole stack against the REAL IdP - everything reads .env
+#   make pull-run  git pull, rebuild, then make run - one command for fresh changes
 #   make client    just the client (:3000, uses .env)
 #   make observer  just the Traffic Observer (:4000)
 #   make api       just the protected resource (:8080, uses .env)
@@ -21,7 +22,7 @@ AUDIENCE      ?= https://api.example.com
 SESSION_SECRET ?= dev-session-secret-not-for-production
 OBSERVER_URL  ?= http://localhost:4000
 
-.PHONY: help build run demo client observer api idp test vet bridge clean
+.PHONY: help build run pull-run demo client observer api idp test vet bridge clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}'
@@ -30,12 +31,16 @@ help: ## Show this help
 # itself skips unchanged packages, so this stays fast.
 GO_SOURCES := $(shell find . -name '*.go' -not -path './bin/*')
 
+# The observer embeds its templates and favicon assets with go:embed, so
+# template-only edits must also count as build inputs for bin/observer.
+OBSERVER_EMBEDS := $(shell find cmd/observer/templates cmd/observer/assets -type f)
+
 build: bin/client bin/observer bin/api ## Build the three servers into bin/
 
 bin/client: $(GO_SOURCES) go.mod
 	$(GO) build -o bin/client .
 
-bin/observer: $(GO_SOURCES) go.mod
+bin/observer: $(GO_SOURCES) $(OBSERVER_EMBEDS) go.mod
 	$(GO) build -o bin/observer ./cmd/observer
 
 bin/api: $(GO_SOURCES) go.mod
@@ -65,6 +70,11 @@ run: build ## Run the whole stack against the REAL IdP; all settings come from .
 	./bin/api > .logs/api.log 2>&1 & \
 	./bin/client > .logs/client.log 2>&1 & \
 	wait
+
+pull-run: ## Git pull, rebuild, then make run (fresh changes, one command; needs .env)
+	git pull --ff-only
+	$(MAKE) build
+	$(MAKE) run
 
 client: ## Run the client alone on :3000 (reads .env)
 	$(GO) run .

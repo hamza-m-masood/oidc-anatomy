@@ -49,7 +49,7 @@ func TestIngestHandlerUpsertsByEntryID(t *testing.T) {
 
 	// Same ID from a different source (client vs resource) is a DIFFERENT
 	// entry - each process numbers its own entries from 1.
-	if code := post(`{"entries":[{"id":7,"source":"resource","channel":"backchannel","flow":"Resource → OIDC Provider","summary":"JWKS Public Keys","method":"GET","path":"/jwks","completed":true}]}`); code != http.StatusOK {
+	if code := post(`{"entries":[{"id":7,"source":"resource","channel":"backchannel","flow":"Protected Resource → OIDC Provider","summary":"JWKS Public Keys","method":"GET","path":"/jwks","completed":true}]}`); code != http.StatusOK {
 		t.Fatalf("ingest second source: status %d", code)
 	}
 	entries = recorder.List()
@@ -129,6 +129,7 @@ func TestObserverTemplatesRender(t *testing.T) {
 		`id="traffic-inspector"`,
 		"Backchannel",
 		"Frontchannel",
+		`data-filter="all"`,
 		"/traffic/stream",
 		"http://localhost:3000",
 		"/assets/favicon-32.png",
@@ -143,6 +144,7 @@ func TestObserverTemplatesRender(t *testing.T) {
 		"Incoming Response",
 		"Outgoing Response",
 		"ti-flow-chip",
+		"ti-count-all",
 	} {
 		if strings.Contains(html, unwanted) {
 			t.Errorf("index.html still contains %q", unwanted)
@@ -150,6 +152,9 @@ func TestObserverTemplatesRender(t *testing.T) {
 	}
 	if !strings.Contains(html, "ti-flow-arrow") {
 		t.Error("index.html should render the enlarged flow arrow in the detail panel")
+	}
+	if !strings.Contains(html, "ti-item-flow") {
+		t.Error("index.html should name the flow direction in each list row")
 	}
 }
 

@@ -136,7 +136,7 @@ func TestDescribeLabels(t *testing.T) {
 		"/certs":                 "JWKS Public Keys",
 		"/keys":                  "JWKS Public Keys",
 		"/protocol/userinfo":     "UserInfo Lookup",
-		"/api/private":           "Resource API Call",
+		"/api/private":           "Protected Resource Call",
 		"/something/else":        "Backchannel HTTP Call",
 	}
 	for path, want := range backTests {

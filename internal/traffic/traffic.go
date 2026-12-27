@@ -621,7 +621,7 @@ func describeExchange(channel ChannelType, path string) string {
 		}
 	}
 	if strings.HasPrefix(lowerPath, "/api/") {
-		return "Resource API Call"
+		return "Protected Resource Call"
 	}
 	return "Backchannel HTTP Call"
 }

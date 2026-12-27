@@ -448,6 +448,25 @@
     flex-shrink: 0;
   }
 
+  .ti-item-flow {
+    font-family: var(--ti-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ti-ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ti-item-flow.backchannel {
+    color: var(--ti-back);
+  }
+
+  .ti-item-flow.frontchannel {
+    color: var(--ti-front);
+  }
+
   .ti-status {
     display: inline-flex;
     align-items: center;
@@ -743,9 +762,9 @@
   }
 
   .ti-block-sub {
-    font-family: var(--ti-mono);
-    font-size: 0.71rem;
-    color: var(--ti-ink-3);
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--ti-ink-2);
   }
 
   .ti-block-content {
@@ -1087,9 +1106,7 @@
 
     <div class="ti-controls">
       <div class="ti-segmented" role="tablist" aria-label="Filter by OAuth channel">
-        <button type="button" class="ti-filter-btn active" data-filter="all">
-          All <span id="ti-count-all" class="ti-filter-count">0</span>
-        </button>
+        <button type="button" class="ti-filter-btn active" data-filter="all">All</button>
         <button type="button" class="ti-filter-btn" data-filter="backchannel">
           <span class="ti-filter-dot backchannel"></span>
           Backchannel <span id="ti-count-back" class="ti-filter-count">0</span>
@@ -1157,7 +1174,6 @@
     const listEl = document.getElementById("ti-list");
     const detailEl = document.getElementById("ti-detail");
     const liveEl = document.getElementById("ti-live-status");
-    const countAllEl = document.getElementById("ti-count-all");
     const countBackEl = document.getElementById("ti-count-back");
     const countFrontEl = document.getElementById("ti-count-front");
     const refreshBtn = document.getElementById("ti-refresh-btn");
@@ -1628,7 +1644,6 @@
         if (e.channel === "backchannel") back++;
         else if (e.channel === "frontchannel") front++;
       }
-      countAllEl.textContent = String(allEntries.length);
       countBackEl.textContent = String(back);
       countFrontEl.textContent = String(front);
     }
@@ -1638,8 +1653,8 @@
     // (green), resource->IdP (purple).
     function flowKind(flow) {
       if (!flow) return "";
-      if (flow.indexOf("Resource →") === 0) return "resource";
-      if (flow.indexOf("Client → Resource") === 0) return "api";
+      if (flow.indexOf("Protected Resource →") === 0 || flow.indexOf("Resource →") === 0) return "resource";
+      if (flow.indexOf("Client → Protected Resource") === 0 || flow.indexOf("Client → Resource") === 0) return "api";
       if (flow.indexOf("Client → OIDC") === 0 || flow.indexOf("Component →") === 0) return "oidc";
       if (flow.indexOf("Browser") === 0) return "browser";
       return "";
@@ -1691,15 +1706,17 @@
         const isSelected = entryKey(entry) === selectedKey;
         const displayPath = entry.path || entry.url;
 
-        // Keep the row light: channel is carried by the coloured left
-        // stripe and the full flow/time live in the detail panel.
+        // Row stripe, flow line and selected background all use the
+        // channel colour (front/back); the detail panel keeps flow colours.
         html +=
           '<button type="button" class="ti-item ' +
           chClass +
           (isSelected ? " selected" : "") +
           '" data-key="' +
           escapeHtml(entryKey(entry)) +
-          '">' +
+          '"' +
+          (entry.flow ? ' title="' + escapeHtml(flowChipText(entry.flow)) + '"' : "") +
+          ">" +
           '<div class="ti-item-top">' +
           '<div class="ti-item-mid">' +
           '<span class="ti-method ' +
@@ -1732,6 +1749,13 @@
           escapeHtml(entry.id) +
           "</span>" +
           "</div>" +
+          (entry.flow
+            ? '<div class="ti-item-flow ' +
+              chClass +
+              '">' +
+              escapeHtml(flowChipText(entry.flow)) +
+              "</div>"
+            : "") +
           "</button>";
       }
 
@@ -1793,17 +1817,13 @@
       // Always name both ends of the exchange instead of relying on
       // "incoming"/"outgoing", which depend on whose point of view you take.
       // Request: requester → responder. Response: responder → requester.
+      // Name both ends explicitly in words ("from Client to Protected
+      // Resource") rather than relying on incoming/outgoing or bare arrows.
       const flowParts = splitFlow(entry.flow);
-      const reqSub = flowParts
-        ? flowParts[0] + " → " + flowParts[1]
-        : isBack
-          ? "Client → " + (entry.host || "upstream")
-          : "Browser → Client";
-      const respSub = flowParts
-        ? flowParts[1] + " → " + flowParts[0]
-        : isBack
-          ? (entry.host || "upstream") + " → Client"
-          : "Client → Browser";
+      const flowFrom = flowParts ? flowParts[0] : isBack ? "Client" : "Browser";
+      const flowTo = flowParts ? flowParts[1] : isBack ? (entry.host || "upstream") : "Client";
+      const reqSub = "from " + flowFrom + " to " + flowTo;
+      const respSub = "from " + flowTo + " to " + flowFrom;
 
       const reqTitle = "Request";
       const reqDirClass = "request";
