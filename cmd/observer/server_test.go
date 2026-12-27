@@ -131,6 +131,7 @@ func TestObserverTemplatesRender(t *testing.T) {
 		"Frontchannel",
 		"/traffic/stream",
 		"http://localhost:3000",
+		"/assets/favicon-32.png",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("index.html missing %q", want)
@@ -149,5 +150,22 @@ func TestObserverTemplatesRender(t *testing.T) {
 	}
 	if !strings.Contains(html, "ti-flow-arrow") {
 		t.Error("index.html should render the enlarged flow arrow in the detail panel")
+	}
+}
+
+func TestObserverFaviconAssetsEmbedded(t *testing.T) {
+	for _, name := range []string{
+		"assets/favicon.ico",
+		"assets/favicon-32.png",
+		"assets/favicon-64.png",
+	} {
+		data, err := embeddedTemplates.ReadFile(name)
+		if err != nil {
+			t.Errorf("read embedded %s: %v", name, err)
+			continue
+		}
+		if len(data) == 0 {
+			t.Errorf("embedded %s is empty", name)
+		}
 	}
 }

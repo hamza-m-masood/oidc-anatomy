@@ -58,6 +58,10 @@ func main() {
 func newServerMux(auth *Authenticator, recorder *traffic.TrafficRecorder) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", HomeHandler(auth))
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "assets/favicon.ico")
+	})
+	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("assets"))))
 	mux.Handle("/login", recorder.WrapFrontchannel(LoginHandler(auth)))
 	mux.Handle("/callback", recorder.WrapFrontchannel(CallbackHandler(auth)))
 	mux.Handle("/user", recorder.WrapFrontchannel(UserHandler(auth)))
