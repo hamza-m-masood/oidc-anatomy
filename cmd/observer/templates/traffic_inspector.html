@@ -459,20 +459,12 @@
     white-space: nowrap;
   }
 
-  .ti-item-flow.browser {
-    color: var(--ti-flow-browser);
+  .ti-item-flow.backchannel {
+    color: var(--ti-back);
   }
 
-  .ti-item-flow.oidc {
-    color: var(--ti-flow-oidc);
-  }
-
-  .ti-item-flow.api {
-    color: var(--ti-flow-api);
-  }
-
-  .ti-item-flow.resource {
-    color: var(--ti-flow-resource);
+  .ti-item-flow.frontchannel {
+    color: var(--ti-front);
   }
 
   .ti-status {
@@ -1711,12 +1703,11 @@
       for (const entry of items) {
         const isBack = entry.channel === "backchannel";
         const chClass = isBack ? "backchannel" : "frontchannel";
-        const kind = flowKind(entry.flow);
         const isSelected = entryKey(entry) === selectedKey;
         const displayPath = entry.path || entry.url;
 
-        // Row stripe/selected background stay channel-only (front/back);
-        // the flow line below carries the per-flow colour.
+        // Row stripe, flow line and selected background all use the
+        // channel colour (front/back); the detail panel keeps flow colours.
         html +=
           '<button type="button" class="ti-item ' +
           chClass +
@@ -1760,7 +1751,7 @@
           "</div>" +
           (entry.flow
             ? '<div class="ti-item-flow ' +
-              kind +
+              chClass +
               '">' +
               escapeHtml(flowChipText(entry.flow)) +
               "</div>"
