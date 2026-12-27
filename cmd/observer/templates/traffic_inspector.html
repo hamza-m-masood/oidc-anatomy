@@ -633,6 +633,7 @@
 
   .ti-hero-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.38rem;
   }
@@ -650,6 +651,8 @@
     font-size: 0.71rem;
     font-weight: 600;
     font-family: inherit;
+    white-space: nowrap;
+    flex-shrink: 0;
     transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
   }
 

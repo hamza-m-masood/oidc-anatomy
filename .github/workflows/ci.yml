@@ -70,6 +70,10 @@ jobs:
       - name: Run Keycloak smoke test
         run: make keycloak-smoke
 
+      - name: Show Keycloak logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.keycloak.yml logs --tail=200
+
       - name: Stop Keycloak
         if: always()
         run: docker compose -f docker-compose.keycloak.yml down -v
