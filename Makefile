@@ -30,12 +30,16 @@ help: ## Show this help
 # itself skips unchanged packages, so this stays fast.
 GO_SOURCES := $(shell find . -name '*.go' -not -path './bin/*')
 
+# The observer embeds its templates and favicon assets with go:embed, so
+# template-only edits must also count as build inputs for bin/observer.
+OBSERVER_EMBEDS := $(shell find cmd/observer/templates cmd/observer/assets -type f)
+
 build: bin/client bin/observer bin/api ## Build the three servers into bin/
 
 bin/client: $(GO_SOURCES) go.mod
 	$(GO) build -o bin/client .
 
-bin/observer: $(GO_SOURCES) go.mod
+bin/observer: $(GO_SOURCES) $(OBSERVER_EMBEDS) go.mod
 	$(GO) build -o bin/observer ./cmd/observer
 
 bin/api: $(GO_SOURCES) go.mod
