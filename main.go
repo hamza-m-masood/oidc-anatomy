@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"embed"
 	"html/template"
+	"io/fs"
 	"log"
 	"net/http"
 	"time"
@@ -12,6 +14,29 @@ import (
 	"github.com/hamza-m-masood/oidc-anatomy/internal/config"
 	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
+
+// The client embeds its HTML templates and static assets so bin/client works
+// from any directory (not just the repo root), matching the observer.
+//
+//go:embed templates/*.html assets/*
+var embeddedFiles embed.FS
+
+// clientAssetsFS is the embedded assets/ subtree served at /assets/.
+var clientAssetsFS = mustSubFS(embeddedFiles, "assets")
+
+func mustSubFS(fsys fs.FS, dir string) fs.FS {
+	sub, err := fs.Sub(fsys, dir)
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// loadClientTemplates parses every embedded HTML page. Tests can still swap
+// the package-level templates variable directly when needed.
+func loadClientTemplates() (*template.Template, error) {
+	return template.ParseFS(embeddedFiles, "templates/*.html")
+}
 
 // templates holds every parsed HTML page from templates/*.html. It is set once
 // at startup (and by tests) because handlers are simple closures over it.
@@ -35,7 +60,7 @@ func main() {
 
 	initSessionStore(auth.IssuerURL)
 
-	templates = template.Must(template.ParseGlob("templates/*.html"))
+	templates = template.Must(loadClientTemplates())
 
 	mux := newServerMux(auth, recorder)
 
@@ -76,9 +101,9 @@ func newServerMux(auth *Authenticator, recorder *traffic.TrafficRecorder) *http.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", HomeHandler(auth))
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "assets/favicon.ico")
+		http.ServeFileFS(w, r, embeddedFiles, "assets/favicon.ico")
 	})
-	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("assets"))))
+	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(clientAssetsFS))))
 	mux.Handle("/login", recorder.WrapFrontchannel(LoginHandler(auth)))
 	mux.Handle("/callback", recorder.WrapFrontchannel(CallbackHandler(auth)))
 	mux.Handle("/user", recorder.WrapFrontchannel(UserHandler(auth)))
