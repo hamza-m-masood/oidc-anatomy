@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"html/template"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -14,11 +15,11 @@ import (
 	"myapp/internal/traffic"
 )
 
-// The observer's templates are embedded into the binary, so it renders the
-// same page whether it is run via `go run ./cmd/observer`, `./bin/observer`
-// from the repo root (make demo), or anywhere else.
+// The observer's templates and favicon assets are embedded into the binary, so
+// it renders the same page whether it is run via `go run ./cmd/observer`,
+// `./bin/observer` from the repo root (make demo), or anywhere else.
 //
-//go:embed templates/*.html
+//go:embed templates/*.html assets/*
 var embeddedTemplates embed.FS
 
 // writeJSON is the observer's small JSON helper (the client has its own).
@@ -66,9 +67,17 @@ func main() {
 
 	recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
 	templates := template.Must(template.ParseFS(embeddedTemplates, "templates/*.html"))
+	assetsFS, err := fs.Sub(embeddedTemplates, "assets")
+	if err != nil {
+		log.Fatalf("Failed to load observer assets: %v", err)
+	}
 
 	mux := http.NewServeMux()
-	mux.Handle("/", uiHandler(templates, clientBaseURL))
+	mux.HandleFunc("/", uiHandler(templates, clientBaseURL))
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/assets/favicon.ico", http.StatusFound)
+	})
+	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(assetsFS))))
 	mux.Handle("/traffic", traffic.TrafficHandler(recorder))
 	mux.Handle("/traffic/stream", traffic.TrafficStreamHandler(recorder))
 	mux.Handle(traffic.IngestPath, IngestHandler(recorder))
