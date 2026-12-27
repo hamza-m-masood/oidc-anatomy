@@ -143,6 +143,7 @@ func TestObserverTemplatesRender(t *testing.T) {
 		"Incoming Response",
 		"Outgoing Response",
 		"ti-flow-chip",
+		"ti-count-all",
 	} {
 		if strings.Contains(html, unwanted) {
 			t.Errorf("index.html still contains %q", unwanted)

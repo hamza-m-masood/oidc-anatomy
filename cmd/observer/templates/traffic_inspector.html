@@ -159,12 +159,6 @@
   .ti-filter-dot.backchannel { background: var(--ti-back-stripe); }
   .ti-filter-dot.frontchannel { background: var(--ti-front-stripe); }
 
-  .ti-filter-btn.active[data-filter="all"] {
-    background: var(--surface);
-    border-color: var(--ti-line-strong);
-    color: var(--ti-ink);
-  }
-
   .ti-filter-btn.active[data-filter="backchannel"] {
     background: var(--surface);
     border-color: var(--ti-back-border);
@@ -1087,14 +1081,11 @@
 
     <div class="ti-controls">
       <div class="ti-segmented" role="tablist" aria-label="Filter by OAuth channel">
-        <button type="button" class="ti-filter-btn active" data-filter="all">
-          All <span id="ti-count-all" class="ti-filter-count">0</span>
-        </button>
-        <button type="button" class="ti-filter-btn" data-filter="backchannel">
+        <button type="button" class="ti-filter-btn" data-filter="backchannel" title="Click again to show all">
           <span class="ti-filter-dot backchannel"></span>
           Backchannel <span id="ti-count-back" class="ti-filter-count">0</span>
         </button>
-        <button type="button" class="ti-filter-btn" data-filter="frontchannel">
+        <button type="button" class="ti-filter-btn" data-filter="frontchannel" title="Click again to show all">
           <span class="ti-filter-dot frontchannel"></span>
           Frontchannel <span id="ti-count-front" class="ti-filter-count">0</span>
         </button>
@@ -1157,7 +1148,6 @@
     const listEl = document.getElementById("ti-list");
     const detailEl = document.getElementById("ti-detail");
     const liveEl = document.getElementById("ti-live-status");
-    const countAllEl = document.getElementById("ti-count-all");
     const countBackEl = document.getElementById("ti-count-back");
     const countFrontEl = document.getElementById("ti-count-front");
     const refreshBtn = document.getElementById("ti-refresh-btn");
@@ -1628,7 +1618,6 @@
         if (e.channel === "backchannel") back++;
         else if (e.channel === "frontchannel") front++;
       }
-      countAllEl.textContent = String(allEntries.length);
       countBackEl.textContent = String(back);
       countFrontEl.textContent = String(front);
     }
@@ -2091,7 +2080,7 @@
       }
       if (activeFilter !== "all") {
         activeFilter = "all";
-        filterBtns.forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
+        filterBtns.forEach((b) => b.classList.remove("active"));
       }
       if (searchQuery) {
         searchQuery = "";
@@ -2162,8 +2151,9 @@
 
     filterBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
-        activeFilter = btn.dataset.filter;
-        filterBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        const filter = btn.dataset.filter;
+        activeFilter = activeFilter === filter ? "all" : filter;
+        filterBtns.forEach((b) => b.classList.toggle("active", b.dataset.filter === activeFilter));
         followLatest = true;
         renderList();
       });
