@@ -169,6 +169,43 @@ def ensure_audience_mapper(token, client_id):
     )
 
 
+def ensure_demo_user(token):
+    _, users = admin_request(
+        "GET",
+        f"/admin/realms/{REALM}/users?username={urllib.parse.quote(DEMO_USER)}&exact=true",
+        token=token,
+    )
+    user = next((u for u in users if u.get("username") == DEMO_USER), None)
+    if user is None:
+        admin_request(
+            "POST",
+            f"/admin/realms/{REALM}/users",
+            {
+                "username": DEMO_USER,
+                "enabled": True,
+                "emailVerified": True,
+                "firstName": "Demo",
+                "lastName": "User",
+                "email": "demo@example.com",
+            },
+            token=token,
+        )
+        _, users = admin_request(
+            "GET",
+            f"/admin/realms/{REALM}/users?username={urllib.parse.quote(DEMO_USER)}&exact=true",
+            token=token,
+        )
+        user = next((u for u in users if u.get("username") == DEMO_USER), None)
+    if user is None:
+        raise RuntimeError(f"could not find or create demo user {DEMO_USER!r}")
+    admin_request(
+        "PUT",
+        f"/admin/realms/{REALM}/users/{user['id']}/reset-password",
+        {"type": "password", "value": DEMO_PASSWORD, "temporary": False},
+        token=token,
+    )
+
+
 def decode_jwt_payload(token):
     parts = token.split(".")
     if len(parts) != 3:
@@ -256,6 +293,7 @@ def main():
             # reported rather than silently producing a misleading token.
             raise AssertionError(f"ensuring scope {scope_name!r} failed: {err}") from err
     ensure_audience_mapper(token, client["id"])
+    ensure_demo_user(token)
 
     # 3. Real Keycloak token has the expected aud / scope / issuer claims.
     tokens = password_token()
