@@ -75,7 +75,7 @@ func main() {
 		log.Print("Traffic Observer disabled (set OBSERVER_URL=http://localhost:4000 to view captured traffic)")
 	}
 
-	addr := config.ListenAddr(config.DefaultClientPort)
+	addr := config.ListenAddr(config.ClientPort())
 	srv := newClientServer(addr, mux)
 
 	log.Printf("OIDC Anatomy listening on http://%s/ (provider: %s)", addr, auth.IssuerURL)

@@ -82,6 +82,7 @@ Copy `.env.example` to `.env` and configure your OIDC provider:
 | `SESSION_SECRET` | Web Client | Secret key for signing the `HttpOnly` session cookie |
 | `COOKIE_SECURE` | No | Force the session cookie `Secure` flag (`true`/`false`); defaults to `true` when `OIDC_ISSUER_URL` is `https://` |
 | `HOST` | No | Bind host for the Web Client (`:3000`) and API (`:8080`); default `127.0.0.1` (loopback only) |
+| `CLIENT_PORT` | No | Web Client port (default `3000`; update `OIDC_CALLBACK_URL` to match if changed) |
 | `API_REQUIRED_SCOPE` | No | Scope/permission enforced by `/api/private-scoped` (default `read:messages`) |
 | `OBSERVER_URL` | No | Web Client: forward captured traffic to the Traffic Observer (default `http://localhost:4000`; empty disables) |
 | `OBSERVER_ADDR` | Observer | Bind address for the Traffic Observer (default `127.0.0.1:4000`) |

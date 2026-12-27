@@ -216,6 +216,31 @@
     color: var(--err-ink);
   }
 
+  .ti-redact-toggle {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.5rem;
+    border-radius: 5px;
+    border: 1px solid var(--ti-line);
+    background: var(--ti-surface);
+    color: var(--ti-ink-2);
+    font-size: 0.73rem;
+    font-weight: 600;
+    user-select: none;
+  }
+
+  .ti-redact-toggle:hover {
+    border-color: var(--ti-line-strong);
+    color: var(--ti-ink);
+  }
+
+  .ti-redact-toggle input {
+    margin: 0;
+    accent-color: var(--ti-back);
+  }
+
   /* Channel Badges */
   .ti-channel-badge {
     display: inline-flex;
@@ -706,6 +731,51 @@
     min-height: 0;
   }
 
+  /* Quiet per-hop explanation card above the raw request/response blocks. */
+  .ti-notice {
+    flex-shrink: 0;
+    padding: 0.72rem 0.88rem 0.7rem;
+    border: 1px solid var(--ti-line);
+    border-left: 3px solid var(--ti-line-strong);
+    border-radius: 5px;
+    background: var(--ti-subtle);
+  }
+
+  .ti-notice.backchannel {
+    border-left-color: var(--ti-back-stripe);
+  }
+
+  .ti-notice.frontchannel {
+    border-left-color: var(--ti-front-stripe);
+  }
+
+  .ti-notice-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.38rem;
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ti-ink-3);
+  }
+
+  .ti-notice-list {
+    margin: 0;
+    padding-left: 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+    font-size: 0.79rem;
+    line-height: 1.45;
+    color: var(--ti-ink);
+  }
+
+  .ti-notice-list li::marker {
+    color: var(--ti-ink-3);
+  }
+
   .ti-block {
     flex-shrink: 0;
     background: var(--surface);
@@ -1117,12 +1187,25 @@
         </button>
       </div>
 
+      <label class="ti-redact-toggle" title="Mask tokens, cookies and client secrets in Copy URL, Copy cURL and JSON downloads">
+        <input type="checkbox" id="ti-redact-toggle" checked />
+        <span>Redact secrets</span>
+      </label>
+
       <button type="button" id="ti-refresh-btn" class="ti-icon-btn" title="Refresh captured traffic">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="23 4 23 10 17 10"></polyline>
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
         </svg>
         Refresh
+      </button>
+      <button type="button" id="ti-export-all-btn" class="ti-icon-btn" title="Download all captured exchanges as JSON">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        Export JSON
       </button>
       <button type="button" id="ti-clear-btn" class="ti-icon-btn danger" title="Clear traffic log">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1161,7 +1244,7 @@
   </div>
 
   <div class="ti-footer">
-    <span>Local dev inspector — displays full unredacted headers, cookies, client secrets, and tokens.</span>
+    <span>Local lab inspector — the page shows raw headers, cookies and tokens for learning; exports are redacted by default.</span>
     <span>Tip: Click a row or use <span class="ti-kbd">↑</span> <span class="ti-kbd">↓</span> to step through the OAuth timeline</span>
   </div>
 </section>
@@ -1177,7 +1260,9 @@
     const countBackEl = document.getElementById("ti-count-back");
     const countFrontEl = document.getElementById("ti-count-front");
     const refreshBtn = document.getElementById("ti-refresh-btn");
+    const exportAllBtn = document.getElementById("ti-export-all-btn");
     const clearBtn = document.getElementById("ti-clear-btn");
+    const redactToggle = document.getElementById("ti-redact-toggle");
     const searchInput = document.getElementById("ti-search-input");
     const filterBtns = document.querySelectorAll(".ti-filter-btn");
 
@@ -1189,6 +1274,8 @@
       '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
     const ICON_TERMINAL =
       '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>';
+    const ICON_DOWNLOAD =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
 
     const HIGHLIGHT_HEADERS = new Set([
       "authorization",
@@ -1205,6 +1292,7 @@
     let activeViewTab = "both";
     let selectedKey = null;
     let followLatest = true;
+    let redactSecrets = true;
     let lastDetailKey = null;
     let renderedJwtTokens = [];
     let eventSource = null;
@@ -1578,6 +1666,177 @@
       return html;
     }
 
+    const REDACTED = "REDACTED";
+    const SENSITIVE_KEYS = new Set([
+      "authorization",
+      "proxy-authorization",
+      "cookie",
+      "set-cookie",
+      "x-api-key",
+      "code",
+      "state",
+      "nonce",
+      "code_verifier",
+      "client_secret",
+      "access_token",
+      "id_token",
+      "refresh_token",
+      "assertion",
+      "password",
+      "passwd",
+      "secret",
+      "session_state",
+      "sid",
+      "subject_token",
+      "actor_token",
+    ]);
+
+    function isSensitiveKey(key) {
+      const k = String(key || "").toLowerCase();
+      if (k === "token_type" || k === "expires_in" || k === "scope") return false;
+      return SENSITIVE_KEYS.has(k) || k.endsWith("_token") || k.endsWith("_secret");
+    }
+
+    function redactURL(raw) {
+      if (!raw) return raw;
+      try {
+        const isAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(String(raw));
+        const u = new URL(String(raw), window.location.origin);
+        let touched = false;
+        for (const key of Array.from(new Set(u.searchParams.keys()))) {
+          if (isSensitiveKey(key)) {
+            u.searchParams.set(key, REDACTED);
+            touched = true;
+          }
+        }
+        if (!touched) return raw;
+        return isAbsolute ? u.toString() : u.pathname + u.search + u.hash;
+      } catch {
+        return raw;
+      }
+    }
+
+    function redactHeaderValue(name, value) {
+      const lower = String(name || "").toLowerCase();
+      if (lower === "authorization" || lower === "proxy-authorization") {
+        const s = String(value || "");
+        const space = s.indexOf(" ");
+        return space > 0 ? s.slice(0, space + 1) + REDACTED : REDACTED;
+      }
+      if (lower === "location" || lower === "referer") return redactURL(String(value || ""));
+      return REDACTED;
+    }
+
+    function redactHeaders(headers) {
+      if (!headers) return headers;
+      const out = {};
+      for (const key of Object.keys(headers)) {
+        const vals = headers[key] || [];
+        const lower = key.toLowerCase();
+        if (isSensitiveKey(key) || lower === "location" || lower === "referer") {
+          out[key] = vals.map((v) => redactHeaderValue(key, v));
+        } else {
+          out[key] = vals.slice();
+        }
+      }
+      return out;
+    }
+
+    function redactTokenString(value) {
+      let s = String(value);
+      // JWTs can appear in headers, form fields, or descriptive text.
+      s = s.replace(/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g, REDACTED);
+      s = s.replace(
+        /((?:access_token|id_token|refresh_token|client_secret|code_verifier|code|state|nonce)["']?\s*[:=]\s*["']?)([^"'&\s,}]+)/gi,
+        (match, prefix) => prefix + REDACTED
+      );
+      return s;
+    }
+
+    function redactJSONValue(value) {
+      if (Array.isArray(value)) return value.map(redactJSONValue);
+      if (value && typeof value === "object") {
+        const out = {};
+        for (const key of Object.keys(value)) {
+          const v = value[key];
+          if (isSensitiveKey(key) && (v === null || typeof v !== "object")) {
+            out[key] = REDACTED;
+          } else {
+            out[key] = redactJSONValue(v);
+          }
+        }
+        return out;
+      }
+      if (typeof value === "string") return redactTokenString(value);
+      return value;
+    }
+
+    function redactBody(body, headers) {
+      if (!body) return body;
+      const contentType = getHeader(headers, "Content-Type").toLowerCase();
+      if (contentType.includes("application/x-www-form-urlencoded")) {
+        try {
+          const params = new URLSearchParams(body);
+          let changed = false;
+          for (const key of Array.from(new Set(params.keys()))) {
+            if (isSensitiveKey(key)) {
+              params.set(key, REDACTED);
+              changed = true;
+            }
+          }
+          return changed ? params.toString() : body;
+        } catch {
+          return body;
+        }
+      }
+      const trimmed = String(body).trim();
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        try {
+          return JSON.stringify(redactJSONValue(JSON.parse(trimmed)), null, 2);
+        } catch {
+          // Truncated or invalid JSON: fall through to token-pattern redaction.
+        }
+      }
+      return redactTokenString(body);
+    }
+
+    function redactEntry(entry) {
+      if (!entry) return entry;
+      const copy = Object.assign({}, entry);
+      copy.url = redactURL(entry.url);
+      copy.request_headers = redactHeaders(entry.request_headers);
+      copy.response_headers = redactHeaders(entry.response_headers);
+      copy.request_body = redactBody(entry.request_body, entry.request_headers);
+      copy.response_body = redactBody(entry.response_body, entry.response_headers);
+      return copy;
+    }
+
+    function downloadJSON(filename, payload) {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function timestampSlug() {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      return (
+        d.getFullYear() +
+        p(d.getMonth() + 1) +
+        p(d.getDate()) +
+        "-" +
+        p(d.getHours()) +
+        p(d.getMinutes()) +
+        p(d.getSeconds())
+      );
+    }
+
     function shellQuote(str) {
       return "'" + String(str).replace(/'/g, "'\\''") + "'";
     }
@@ -1599,21 +1858,42 @@
     }
 
     function copyTextWithFeedback(btn, text, defaultLabel) {
-      if (!navigator.clipboard || btn.dataset.copying === "1") return;
+      if (btn.dataset.copying === "1") return;
       const prev = btn.innerHTML;
-      btn.dataset.copying = "1";
-      navigator.clipboard.writeText(text).then(
-        () => {
-          btn.textContent = "Copied!";
-          setTimeout(() => {
-            btn.innerHTML = prev || defaultLabel;
-            delete btn.dataset.copying;
-          }, 1200);
-        },
-        () => {
+      const finish = (ok) => {
+        if (!ok) {
           delete btn.dataset.copying;
+          return;
         }
-      );
+        btn.textContent = "Copied!";
+        setTimeout(() => {
+          btn.innerHTML = prev || defaultLabel;
+          delete btn.dataset.copying;
+        }, 1200);
+      };
+      const fallbackCopy = () => {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch {
+          ok = false;
+        }
+        ta.remove();
+        finish(ok);
+      };
+      btn.dataset.copying = "1";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => finish(true), fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
     }
 
     function filteredEntries() {
@@ -1802,7 +2082,9 @@
         ":" +
         entry.duration_ms +
         ":" +
-        (entry.error || "");
+        (entry.error || "") +
+        ":" +
+        (entry.what_to_notice || []).join("|");
       if (detailKey === lastDetailKey) {
         return;
       }
@@ -1945,6 +2227,18 @@
       else if (activeViewTab === "response") bodyContent = respBlockHTML;
       else bodyContent = reqBlockHTML + respBlockHTML;
 
+      const notes = Array.isArray(entry.what_to_notice) ? entry.what_to_notice : [];
+      const notesHTML =
+        notes.length > 0
+          ? '<section class="ti-notice ' +
+            chClass +
+            '" aria-label="What to notice">' +
+            '<div class="ti-notice-head">What to notice</div>' +
+            '<ul class="ti-notice-list">' +
+            notes.map((note) => "<li>" + escapeHtml(note) + "</li>").join("") +
+            "</ul></section>"
+          : "";
+
       detailEl.innerHTML =
         '<div class="ti-hero ' +
         chClass +
@@ -1996,6 +2290,9 @@
         '<button type="button" class="ti-mini-btn" id="ti-copy-curl">' +
         ICON_TERMINAL +
         " Copy cURL</button>" +
+        '<button type="button" class="ti-mini-btn" id="ti-download-json">' +
+        ICON_DOWNLOAD +
+        " Download JSON</button>" +
         "</div>" +
         "</div>" +
         '<div class="ti-hero-url">' +
@@ -2025,6 +2322,7 @@
         "</div>" +
         "</div>" +
         '<div class="ti-inspector-body">' +
+        notesHTML +
         bodyContent +
         "</div>";
 
@@ -2037,13 +2335,24 @@
 
       const copyUrlBtn = document.getElementById("ti-copy-url");
       if (copyUrlBtn) {
-        copyUrlBtn.addEventListener("click", () => copyTextWithFeedback(copyUrlBtn, entry.url, "Copy URL"));
+        copyUrlBtn.addEventListener("click", () => {
+          const value = redactSecrets ? redactEntry(entry).url : entry.url;
+          copyTextWithFeedback(copyUrlBtn, value, "Copy URL");
+        });
       }
       const copyCurlBtn = document.getElementById("ti-copy-curl");
       if (copyCurlBtn) {
-        copyCurlBtn.addEventListener("click", () =>
-          copyTextWithFeedback(copyCurlBtn, buildCurlCommand(entry), "Copy cURL")
-        );
+        copyCurlBtn.addEventListener("click", () => {
+          const target = redactSecrets ? redactEntry(entry) : entry;
+          copyTextWithFeedback(copyCurlBtn, buildCurlCommand(target), "Copy cURL");
+        });
+      }
+      const downloadDetailBtn = document.getElementById("ti-download-json");
+      if (downloadDetailBtn) {
+        downloadDetailBtn.addEventListener("click", () => {
+          const payload = redactSecrets ? redactEntry(entry) : entry;
+          downloadJSON("oidc-exchange-" + entrySource(entry) + "-" + entry.id + ".json", payload);
+        });
       }
       const copyReqBodyBtn = document.getElementById("ti-copy-req-body");
       if (copyReqBodyBtn) {
@@ -2220,6 +2529,24 @@
 
     refreshBtn.addEventListener("click", () => fetchTraffic(false));
 
+    if (redactToggle) {
+      redactSecrets = Boolean(redactToggle.checked);
+      redactToggle.addEventListener("change", () => {
+        redactSecrets = Boolean(redactToggle.checked);
+      });
+    }
+
+    if (exportAllBtn) {
+      exportAllBtn.addEventListener("click", () => {
+        const entries = redactSecrets ? allEntries.map(redactEntry) : allEntries;
+        downloadJSON("oidc-anatomy-trace-" + timestampSlug() + ".json", {
+          exported_at: new Date().toISOString(),
+          redacted: redactSecrets,
+          entries: entries,
+        });
+      });
+    }
+
     clearBtn.addEventListener("click", async () => {
       try {
         const res = await fetch("/traffic", { method: "DELETE" });
@@ -2241,6 +2568,11 @@
 
     window.refreshTrafficInspector = fetchTraffic;
     window.selectTrafficEntry = selectTrafficEntry;
+    window.oidcInspector = {
+      redactEntry: redactEntry,
+      buildCurlCommand: buildCurlCommand,
+      redactURL: redactURL,
+    };
 
     fetchTraffic(true);
     connectStream();

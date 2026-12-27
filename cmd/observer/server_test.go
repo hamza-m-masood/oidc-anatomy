@@ -133,6 +133,12 @@ func TestObserverTemplatesRender(t *testing.T) {
 		"/traffic/stream",
 		"http://localhost:3000",
 		"/assets/favicon-32.png",
+		`id="ti-redact-toggle"`,
+		`id="ti-export-all-btn"`,
+		`id="ti-download-json"`,
+		"ti-notice",
+		"What to notice",
+		"what_to_notice",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("index.html missing %q", want)

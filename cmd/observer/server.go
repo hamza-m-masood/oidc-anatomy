@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +23,10 @@ const verifyBodyLimit = 1 << 20
 // and stores them in the observer's recorder. Entries arrive twice (once
 // in-flight, once completed), so entries are upserted by ID.
 func IngestHandler(recorder *traffic.TrafficRecorder) http.HandlerFunc {
+	return ingestHandler(recorder, ingestBodyLimit)
+}
+
+func ingestHandler(recorder *traffic.TrafficRecorder, bodyLimit int64) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
@@ -31,14 +36,30 @@ func IngestHandler(recorder *traffic.TrafficRecorder) http.HandlerFunc {
 			return
 		}
 
+		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 		var payload struct {
 			Entries []traffic.TrafficEntry `json:"entries"`
 		}
-		dec := json.NewDecoder(io.LimitReader(r.Body, ingestBodyLimit))
+		dec := json.NewDecoder(r.Body)
 		if err := dec.Decode(&payload); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{
+					"error":   "request_too_large",
+					"message": fmt.Sprintf("Request body exceeds the %d-byte ingest limit.", bodyLimit),
+				})
+				return
+			}
 			writeJSON(w, http.StatusBadRequest, map[string]string{
 				"error":   "invalid_json",
 				"message": fmt.Sprintf("Expected JSON body %q: %v", `{"entries":[...]}`, err),
+			})
+			return
+		}
+		if err := dec.Decode(&struct{}{}); err != io.EOF {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error":   "invalid_json",
+				"message": "Expected a single JSON object in the request body.",
 			})
 			return
 		}

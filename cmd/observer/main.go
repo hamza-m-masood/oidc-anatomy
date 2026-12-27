@@ -55,21 +55,16 @@ func uiHandler(tmpl *template.Template, clientBaseURL string) http.HandlerFunc {
 	}
 }
 
-func main() {
-	// .env is optional; also try the repo root so `go run ./cmd/observer`
-	// picks up OBSERVER_ADDR / CLIENT_BASE_URL from a root .env file.
-	// godotenv.Load never overrides variables that are already set.
-	_ = godotenv.Load()
-	_ = godotenv.Load("../../.env")
-
-	addr := envOr("OBSERVER_ADDR", "127.0.0.1:4000")
-	clientBaseURL := envOr("CLIENT_BASE_URL", "http://localhost:3000")
-
-	recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
-	templates := template.Must(template.ParseFS(embeddedTemplates, "templates/*.html"))
+// newObserverMux builds the observer's routes from the embedded templates and
+// assets, making the full route table easy to exercise in tests.
+func newObserverMux(recorder *traffic.TrafficRecorder, clientBaseURL string) (*http.ServeMux, error) {
+	templates, err := template.ParseFS(embeddedTemplates, "templates/*.html")
+	if err != nil {
+		return nil, err
+	}
 	assetsFS, err := fs.Sub(embeddedTemplates, "assets")
 	if err != nil {
-		log.Fatalf("Failed to load observer assets: %v", err)
+		return nil, err
 	}
 
 	mux := http.NewServeMux()
@@ -82,15 +77,37 @@ func main() {
 	mux.Handle("/traffic/stream", traffic.TrafficStreamHandler(recorder))
 	mux.Handle(traffic.IngestPath, IngestHandler(recorder))
 	mux.Handle("/jwt/verify", JWTVerifyProxy(clientBaseURL, &http.Client{Timeout: 15 * time.Second}))
+	return mux, nil
+}
 
-	srv := &http.Server{
+// newObserverServer keeps the observer's HTTP timeouts in one place.
+func newObserverServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// No WriteTimeout: /traffic/stream is a long-lived SSE response.
 	}
+}
+
+func main() {
+	// .env is optional; also try the repo root so `go run ./cmd/observer`
+	// picks up OBSERVER_ADDR / CLIENT_BASE_URL from a root .env file.
+	// godotenv.Load never overrides variables that are already set.
+	_ = godotenv.Load()
+	_ = godotenv.Load("../../.env")
+
+	addr := envOr("OBSERVER_ADDR", "127.0.0.1:4000")
+	clientBaseURL := envOr("CLIENT_BASE_URL", "http://localhost:3000")
+
+	recorder := traffic.NewTrafficRecorder(traffic.DefaultMaxTrafficEntries)
+	mux, err := newObserverMux(recorder, clientBaseURL)
+	if err != nil {
+		log.Fatalf("Failed to initialize the observer UI: %v", err)
+	}
+	srv := newObserverServer(addr, mux)
 
 	log.Printf("OIDC Anatomy Traffic Observer listening on http://%s/", addr)
 	log.Printf("  Watching client: %s (open the client in one tab, this page in another)", clientBaseURL)

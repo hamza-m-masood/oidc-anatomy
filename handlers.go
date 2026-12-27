@@ -296,9 +296,12 @@ func verifyCallbackIDToken(r *http.Request, auth *Authenticator, tokenSet *Token
 		receivedNonce, _ := idClaims["nonce"].(string)
 		if receivedNonce == "" || receivedNonce != pending.NonceExpected {
 			log.Printf("id_token nonce mismatch: expected %q, received %q", pending.NonceExpected, receivedNonce)
-			return nil, newCallbackError(http.StatusBadRequest, "nonce_mismatch", "ID Token Nonce Mismatch Rejected",
+			errData := newCallbackError(http.StatusBadRequest, "nonce_mismatch", "ID Token Nonce Mismatch Rejected",
 				"The nonce inside the ID token did not match the nonce this client sent on the /authorize redirect. Login was aborted so a replayed ID token cannot be accepted.",
 				"Compare the nonce parameter on the /login redirect with the decoded id_token claims in the Traffic Observer.")
+			errData.ExpectedNonce = pending.NonceExpected
+			errData.ReceivedNonce = receivedNonce
+			return nil, errData
 		}
 	}
 	return idClaims, nil
@@ -383,6 +386,8 @@ type callbackErrorData struct {
 	Message       string
 	ExpectedState string
 	ReceivedState string
+	ExpectedNonce string
+	ReceivedNonce string
 	Hint          string
 	ReturnPath    string
 }

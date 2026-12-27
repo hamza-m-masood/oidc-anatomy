@@ -38,6 +38,14 @@ func Host() string {
 	return DefaultHost
 }
 
+// ClientPort returns CLIENT_PORT (default 3000) for the web client server.
+func ClientPort() string {
+	if v := strings.TrimSpace(os.Getenv("CLIENT_PORT")); v != "" {
+		return v
+	}
+	return DefaultClientPort
+}
+
 // ListenAddr joins the configured bind host with port.
 func ListenAddr(port string) string {
 	return net.JoinHostPort(Host(), port)

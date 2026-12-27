@@ -8,6 +8,8 @@
 #   make api       just the protected resource (:8080, uses .env)
 #   make test      go tests + mitmproxy-bridge selftest
 #   make check     format check + vet + race tests + bridge selftest (CI gate)
+#   make e2e       full-stack HTTP smoke test against the fake IdP
+#   make keycloak-smoke  real-provider smoke test against Keycloak (see docs)
 #
 # `make help` lists everything.
 
@@ -24,7 +26,7 @@ AUDIENCE      ?= https://api.example.com
 SESSION_SECRET ?= dev-session-secret-not-for-production
 OBSERVER_URL  ?= http://localhost:4000
 
-.PHONY: help build run pull-run demo client observer api idp test check vet bridge clean
+.PHONY: help build run pull-run demo client observer api idp test check e2e keycloak-smoke vet bridge clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}'
@@ -94,6 +96,12 @@ idp: ## Run the built-in fake Auth0-shaped IdP alone on :5555
 test: ## Run all Go tests + the mitmproxy-bridge selftest
 	$(GO) test ./...
 	python3 mitm_observer_bridge.py --selftest
+
+e2e: build ## Run the full-stack HTTP smoke test (fake IdP -> client -> observer -> API)
+	python3 tools/e2e_smoke.py
+
+keycloak-smoke: build ## Run the real-provider smoke test (needs docker-compose.keycloak.yml running)
+	python3 tools/keycloak_smoke.py
 
 check: ## Format check, vet, race tests and bridge selftest (what CI runs)
 	@unformatted="$$($(GOFMT) -l .)"; \

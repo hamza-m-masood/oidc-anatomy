@@ -105,6 +105,17 @@ func TestHostAndListenAddr(t *testing.T) {
 			t.Fatalf("expected [::1]:3000, got %q", got)
 		}
 	})
+
+	t.Run("CLIENT_PORT overrides default", func(t *testing.T) {
+		t.Setenv("CLIENT_PORT", "3300")
+		if got := ClientPort(); got != "3300" {
+			t.Fatalf("expected 3300, got %q", got)
+		}
+		t.Setenv("CLIENT_PORT", "")
+		if got := ClientPort(); got != "3000" {
+			t.Fatalf("expected default 3000, got %q", got)
+		}
+	})
 }
 
 func TestSecureCookies(t *testing.T) {
