@@ -353,6 +353,26 @@
     border-left-color: var(--ti-front-stripe);
   }
 
+  /* Once we know who initiated the exchange, the stripe matches the flow
+     colour: browser (ochre), client→IdP (blue), client→API (green),
+     resource→IdP (purple). This keeps the resource's discovery/JWKS rows
+     distinguishable from the client's identical-looking ones. */
+  .ti-item.browser {
+    border-left-color: var(--ti-front-stripe);
+  }
+
+  .ti-item.oidc {
+    border-left-color: var(--ti-flow-oidc);
+  }
+
+  .ti-item.api {
+    border-left-color: var(--ti-flow-api);
+  }
+
+  .ti-item.resource {
+    border-left-color: var(--ti-flow-resource);
+  }
+
   .ti-item:hover {
     background: var(--ti-subtle);
   }
@@ -363,6 +383,22 @@
 
   .ti-item.selected.frontchannel {
     background: var(--ti-front-soft);
+  }
+
+  .ti-item.selected.browser {
+    background: var(--ti-front-soft);
+  }
+
+  .ti-item.selected.oidc {
+    background: var(--ti-back-soft);
+  }
+
+  .ti-item.selected.api {
+    background: var(--ti-flow-api-soft);
+  }
+
+  .ti-item.selected.resource {
+    background: var(--ti-flow-resource-soft);
   }
 
   .ti-item:focus-visible {
@@ -1677,18 +1713,22 @@
       for (const entry of items) {
         const isBack = entry.channel === "backchannel";
         const chClass = isBack ? "backchannel" : "frontchannel";
+        const kind = flowKind(entry.flow);
         const isSelected = entryKey(entry) === selectedKey;
         const displayPath = entry.path || entry.url;
 
-        // Keep the row light: channel is carried by the coloured left
-        // stripe and the full flow/time live in the detail panel.
+        // Keep the row light: channel/flow are carried by the coloured left
+        // stripe (and the full flow/time live in the detail panel).
         html +=
           '<button type="button" class="ti-item ' +
           chClass +
+          (kind ? " " + kind : "") +
           (isSelected ? " selected" : "") +
           '" data-key="' +
           escapeHtml(entryKey(entry)) +
-          '">' +
+          '"' +
+          (entry.flow ? ' title="' + escapeHtml(flowChipText(entry.flow)) + '"' : "") +
+          ">" +
           '<div class="ti-item-top">' +
           '<div class="ti-item-mid">' +
           '<span class="ti-method ' +
