@@ -381,37 +381,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.4rem;
-  }
-
-  .ti-item-top-left {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
     min-width: 0;
   }
-
-  /* Initiator chip: WHO sent this call - the browser, the client calling
-     the IdP, the client calling the protected resource, or the resource
-     fetching the IdP's keys. Color-coded so the list is scannable. */
-  .ti-flow-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.14rem 0.44rem;
-    border-radius: 4px;
-    font-family: var(--ti-mono);
-    font-size: 0.62rem;
-    font-weight: 600;
-    white-space: nowrap;
-    flex-shrink: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ti-flow-chip.browser  { background: var(--ti-flow-browser-soft);  color: var(--ti-flow-browser);  border: 1px solid var(--ti-flow-browser-border); }
-  .ti-flow-chip.oidc     { background: var(--ti-flow-oidc-soft);     color: var(--ti-flow-oidc);     border: 1px solid var(--ti-flow-oidc-border); }
-  .ti-flow-chip.api      { background: var(--ti-flow-api-soft);      color: var(--ti-flow-api);      border: 1px solid var(--ti-flow-api-border); }
-  .ti-flow-chip.resource { background: var(--ti-flow-resource-soft); color: var(--ti-flow-resource); border: 1px solid var(--ti-flow-resource-border); }
 
   .ti-item-top-right {
     display: flex;
@@ -425,6 +396,7 @@
     align-items: baseline;
     gap: 0.42rem;
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   .ti-method {
@@ -567,15 +539,22 @@
   .ti-flow-diagram {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.14rem 0.48rem;
+    gap: 0.18rem;
+    padding: 0.22rem 0.62rem;
     border-radius: 4px;
     font-family: var(--ti-mono);
-    font-size: 0.7rem;
+    font-size: 0.85rem;
     font-weight: 600;
+    line-height: 1.2;
     background: var(--surface);
     border: 1px solid var(--ti-line);
     color: var(--ti-ink-2);
+  }
+
+  .ti-flow-arrow {
+    font-size: 1.25em;
+    font-weight: 700;
+    line-height: 1;
   }
 
   .ti-flow-diagram.browser  { background: var(--ti-flow-browser-soft);  border-color: var(--ti-flow-browser-border);  color: var(--ti-flow-browser); }
@@ -1675,6 +1654,11 @@
       const parts = flowChipText(flow).split(/\s*(?:→|↔)\s*/);
       return parts.length === 2 && parts[0] && parts[1] ? parts : null;
     }
+    function renderFlowDirection(flow) {
+      const parts = splitFlow(flow);
+      if (!parts) return escapeHtml(flowChipText(flow));
+      return escapeHtml(parts[0]) + ' <span class="ti-flow-arrow">→</span> ' + escapeHtml(parts[1]);
+    }
 
     function renderList() {
       const items = filteredEntries();
@@ -1704,11 +1688,11 @@
       for (const entry of items) {
         const isBack = entry.channel === "backchannel";
         const chClass = isBack ? "backchannel" : "frontchannel";
-        const chIcon = isBack ? ICON_SERVER : ICON_BROWSER;
-        const chLabel = isBack ? "BACKCHANNEL" : "FRONTCHANNEL";
         const isSelected = entryKey(entry) === selectedKey;
         const displayPath = entry.path || entry.url;
 
+        // Keep the row light: channel is carried by the coloured left
+        // stripe and the full flow/time live in the detail panel.
         html +=
           '<button type="button" class="ti-item ' +
           chClass +
@@ -1717,29 +1701,6 @@
           escapeHtml(entryKey(entry)) +
           '">' +
           '<div class="ti-item-top">' +
-          '<div class="ti-item-top-left">' +
-          '<span class="ti-channel-badge ' +
-          chClass +
-          '">' +
-          chIcon +
-          " " +
-          chLabel +
-          "</span>" +
-          (entry.flow
-            ? '<span class="ti-flow-chip ' + flowKind(entry.flow) + '" title="' + escapeHtml(entry.flow) + '">' + escapeHtml(flowChipText(entry.flow)) + "</span>"
-            : "") +
-          "</div>" +
-          '<div class="ti-item-top-right">' +
-          '<span class="' +
-          statusClass(entry) +
-          '">' +
-          escapeHtml(statusLabel(entry)) +
-          "</span>" +
-          '<span class="ti-ms">' +
-          escapeHtml(entry.completed ? entry.duration_ms + "ms" : "...") +
-          "</span>" +
-          "</div>" +
-          "</div>" +
           '<div class="ti-item-mid">' +
           '<span class="ti-method ' +
           escapeHtml(entry.method) +
@@ -1752,14 +1713,23 @@
           escapeHtml(displayPath) +
           "</span>" +
           "</div>" +
+          '<div class="ti-item-top-right">' +
+          '<span class="' +
+          statusClass(entry) +
+          '">' +
+          escapeHtml(statusLabel(entry)) +
+          "</span>" +
+          '<span class="ti-ms">' +
+          escapeHtml(entry.completed ? entry.duration_ms + "ms" : "...") +
+          "</span>" +
+          "</div>" +
+          "</div>" +
           '<div class="ti-item-bottom">' +
           '<span class="ti-item-summary">' +
           escapeHtml(entry.summary || entry.host || "") +
           "</span>" +
           '<span class="ti-item-seq">#' +
           escapeHtml(entry.id) +
-          " · " +
-          escapeHtml(formatTime(entry.started_at)) +
           "</span>" +
           "</div>" +
           "</button>";
@@ -1973,7 +1943,7 @@
         " " +
         flowKind(entry.flow) +
         '">' +
-        escapeHtml(entry.flow) +
+        renderFlowDirection(entry.flow) +
         "</span>" +
         '<span class="' +
         statusClass(entry) +

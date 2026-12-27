@@ -141,9 +141,13 @@ func TestObserverTemplatesRender(t *testing.T) {
 		"Outgoing Request",
 		"Incoming Response",
 		"Outgoing Response",
+		"ti-flow-chip",
 	} {
 		if strings.Contains(html, unwanted) {
-			t.Errorf("index.html still uses ambiguous %q wording", unwanted)
+			t.Errorf("index.html still contains %q", unwanted)
 		}
+	}
+	if !strings.Contains(html, "ti-flow-arrow") {
+		t.Error("index.html should render the enlarged flow arrow in the detail panel")
 	}
 }
