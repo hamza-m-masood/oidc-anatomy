@@ -129,6 +129,7 @@ func TestObserverTemplatesRender(t *testing.T) {
 		`id="traffic-inspector"`,
 		"Backchannel",
 		"Frontchannel",
+		`data-filter="all"`,
 		"/traffic/stream",
 		"http://localhost:3000",
 		"/assets/favicon-32.png",

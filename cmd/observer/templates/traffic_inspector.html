@@ -159,6 +159,12 @@
   .ti-filter-dot.backchannel { background: var(--ti-back-stripe); }
   .ti-filter-dot.frontchannel { background: var(--ti-front-stripe); }
 
+  .ti-filter-btn.active[data-filter="all"] {
+    background: var(--surface);
+    border-color: var(--ti-line-strong);
+    color: var(--ti-ink);
+  }
+
   .ti-filter-btn.active[data-filter="backchannel"] {
     background: var(--surface);
     border-color: var(--ti-back-border);
@@ -1117,11 +1123,12 @@
 
     <div class="ti-controls">
       <div class="ti-segmented" role="tablist" aria-label="Filter by OAuth channel">
-        <button type="button" class="ti-filter-btn" data-filter="backchannel" title="Click again to show all">
+        <button type="button" class="ti-filter-btn active" data-filter="all">All</button>
+        <button type="button" class="ti-filter-btn" data-filter="backchannel">
           <span class="ti-filter-dot backchannel"></span>
           Backchannel <span id="ti-count-back" class="ti-filter-count">0</span>
         </button>
-        <button type="button" class="ti-filter-btn" data-filter="frontchannel" title="Click again to show all">
+        <button type="button" class="ti-filter-btn" data-filter="frontchannel">
           <span class="ti-filter-dot frontchannel"></span>
           Frontchannel <span id="ti-count-front" class="ti-filter-count">0</span>
         </button>
@@ -2120,7 +2127,7 @@
       }
       if (activeFilter !== "all") {
         activeFilter = "all";
-        filterBtns.forEach((b) => b.classList.remove("active"));
+        filterBtns.forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
       }
       if (searchQuery) {
         searchQuery = "";
@@ -2191,9 +2198,8 @@
 
     filterBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
-        const filter = btn.dataset.filter;
-        activeFilter = activeFilter === filter ? "all" : filter;
-        filterBtns.forEach((b) => b.classList.toggle("active", b.dataset.filter === activeFilter));
+        activeFilter = btn.dataset.filter;
+        filterBtns.forEach((b) => b.classList.toggle("active", b === btn));
         followLatest = true;
         renderList();
       });
