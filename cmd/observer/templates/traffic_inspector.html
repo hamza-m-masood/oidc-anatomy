@@ -498,6 +498,25 @@
     color: var(--err-ink);
   }
 
+  /* Sidebar rows are colour-coded by channel only (front/back): keep
+     methods and status badges neutral inside the list. */
+  .ti-item .ti-method,
+  .ti-item .ti-method.POST,
+  .ti-item .ti-method.DELETE {
+    color: var(--ti-ink-2);
+  }
+
+  .ti-item .ti-status,
+  .ti-item .ti-status.s2xx,
+  .ti-item .ti-status.s3xx,
+  .ti-item .ti-status.s4xx,
+  .ti-item .ti-status.s5xx,
+  .ti-item .ti-status.serr {
+    background: var(--inlay);
+    border-color: var(--ti-line);
+    color: var(--ti-ink-2);
+  }
+
   .ti-ms {
     font-family: var(--ti-mono);
     font-variant-numeric: tabular-nums;
