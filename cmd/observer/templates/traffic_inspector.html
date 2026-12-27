@@ -381,37 +381,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.4rem;
-  }
-
-  .ti-item-top-left {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
     min-width: 0;
   }
-
-  /* Initiator chip: WHO sent this call - the browser, the client calling
-     the IdP, the client calling the protected resource, or the resource
-     fetching the IdP's keys. Color-coded so the list is scannable. */
-  .ti-flow-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.14rem 0.44rem;
-    border-radius: 4px;
-    font-family: var(--ti-mono);
-    font-size: 0.62rem;
-    font-weight: 600;
-    white-space: nowrap;
-    flex-shrink: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ti-flow-chip.browser  { background: var(--ti-flow-browser-soft);  color: var(--ti-flow-browser);  border: 1px solid var(--ti-flow-browser-border); }
-  .ti-flow-chip.oidc     { background: var(--ti-flow-oidc-soft);     color: var(--ti-flow-oidc);     border: 1px solid var(--ti-flow-oidc-border); }
-  .ti-flow-chip.api      { background: var(--ti-flow-api-soft);      color: var(--ti-flow-api);      border: 1px solid var(--ti-flow-api-border); }
-  .ti-flow-chip.resource { background: var(--ti-flow-resource-soft); color: var(--ti-flow-resource); border: 1px solid var(--ti-flow-resource-border); }
 
   .ti-item-top-right {
     display: flex;
@@ -425,6 +396,7 @@
     align-items: baseline;
     gap: 0.42rem;
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   .ti-method {
@@ -567,15 +539,22 @@
   .ti-flow-diagram {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.14rem 0.48rem;
+    gap: 0.18rem;
+    padding: 0.22rem 0.62rem;
     border-radius: 4px;
     font-family: var(--ti-mono);
-    font-size: 0.7rem;
+    font-size: 0.85rem;
     font-weight: 600;
+    line-height: 1.2;
     background: var(--surface);
     border: 1px solid var(--ti-line);
     color: var(--ti-ink-2);
+  }
+
+  .ti-flow-arrow {
+    font-size: 1.25em;
+    font-weight: 700;
+    line-height: 1;
   }
 
   .ti-flow-diagram.browser  { background: var(--ti-flow-browser-soft);  border-color: var(--ti-flow-browser-border);  color: var(--ti-flow-browser); }
@@ -751,13 +730,13 @@
     color: var(--ti-ink);
   }
 
-  .ti-dir-pill.outgoing {
+  .ti-dir-pill.request {
     border-color: var(--ti-back-border);
     background: var(--ti-back-soft);
     color: var(--ti-back);
   }
 
-  .ti-dir-pill.incoming {
+  .ti-dir-pill.response {
     border-color: var(--ok-line);
     background: var(--ok-bg);
     color: var(--ok-ink);
@@ -1208,7 +1187,7 @@
     let activeFilter = "all";
     let searchQuery = "";
     let activeViewTab = "both";
-    let selectedId = null;
+    let selectedKey = null;
     let followLatest = true;
     let lastDetailKey = null;
     let renderedJwtTokens = [];
@@ -1221,6 +1200,16 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+    }
+
+    // Several processes (the client and the protected resource) each number
+    // their own traffic entries from 1, so the observer keys entries by
+    // source + id. The client's forwarder leaves source empty.
+    function entrySource(entry) {
+      return entry.source || "client";
+    }
+    function entryKey(entry) {
+      return entrySource(entry) + ":" + entry.id;
     }
 
     function statusClass(entry) {
@@ -1658,6 +1647,18 @@
     function flowChipText(flow) {
       return String(flow || "").replace(" (mitmproxy)", "");
     }
+    // splitFlow turns "Client → OIDC Provider" into ["Client", "OIDC Provider"];
+    // it also accepts the old ↔ separator and returns null for anything that
+    // isn't a simple two-party direction.
+    function splitFlow(flow) {
+      const parts = flowChipText(flow).split(/\s*(?:→|↔)\s*/);
+      return parts.length === 2 && parts[0] && parts[1] ? parts : null;
+    }
+    function renderFlowDirection(flow) {
+      const parts = splitFlow(flow);
+      if (!parts) return escapeHtml(flowChipText(flow));
+      return escapeHtml(parts[0]) + ' <span class="ti-flow-arrow">→</span> ' + escapeHtml(parts[1]);
+    }
 
     function renderList() {
       const items = filteredEntries();
@@ -1673,56 +1674,33 @@
           "</div><div>" +
           reason +
           "</div></div>";
-        selectedId = null;
+        selectedKey = null;
         renderDetail();
         return;
       }
 
-      const exists = items.some((e) => e.id === selectedId);
+      const exists = items.some((e) => entryKey(e) === selectedKey);
       if (followLatest || !exists) {
-        selectedId = items[items.length - 1].id;
+        selectedKey = entryKey(items[items.length - 1]);
       }
 
       let html = "";
       for (const entry of items) {
         const isBack = entry.channel === "backchannel";
         const chClass = isBack ? "backchannel" : "frontchannel";
-        const chIcon = isBack ? ICON_SERVER : ICON_BROWSER;
-        const chLabel = isBack ? "BACKCHANNEL" : "FRONTCHANNEL";
-        const isSelected = entry.id === selectedId;
+        const isSelected = entryKey(entry) === selectedKey;
         const displayPath = entry.path || entry.url;
 
+        // Keep the row light: channel is carried by the coloured left
+        // stripe and the full flow/time live in the detail panel.
         html +=
           '<button type="button" class="ti-item ' +
           chClass +
           (isSelected ? " selected" : "") +
-          '" data-id="' +
-          escapeHtml(entry.id) +
+          '" data-key="' +
+          escapeHtml(entryKey(entry)) +
           '">' +
           '<div class="ti-item-top">' +
-          '<div class="ti-item-top-left">' +
-          '<span class="ti-channel-badge ' +
-          chClass +
-          '">' +
-          chIcon +
-          " " +
-          chLabel +
-          "</span>" +
-          (entry.flow
-            ? '<span class="ti-flow-chip ' + flowKind(entry.flow) + '" title="' + escapeHtml(entry.flow) + '">' + escapeHtml(flowChipText(entry.flow)) + "</span>"
-            : "") +
-          "</div>" +
-          '<div class="ti-item-top-right">' +
-          '<span class="' +
-          statusClass(entry) +
-          '">' +
-          escapeHtml(statusLabel(entry)) +
-          "</span>" +
-          '<span class="ti-ms">' +
-          escapeHtml(entry.completed ? entry.duration_ms + "ms" : "...") +
-          "</span>" +
-          "</div>" +
-          "</div>" +
           '<div class="ti-item-mid">' +
           '<span class="ti-method ' +
           escapeHtml(entry.method) +
@@ -1735,14 +1713,23 @@
           escapeHtml(displayPath) +
           "</span>" +
           "</div>" +
+          '<div class="ti-item-top-right">' +
+          '<span class="' +
+          statusClass(entry) +
+          '">' +
+          escapeHtml(statusLabel(entry)) +
+          "</span>" +
+          '<span class="ti-ms">' +
+          escapeHtml(entry.completed ? entry.duration_ms + "ms" : "...") +
+          "</span>" +
+          "</div>" +
+          "</div>" +
           '<div class="ti-item-bottom">' +
           '<span class="ti-item-summary">' +
           escapeHtml(entry.summary || entry.host || "") +
           "</span>" +
           '<span class="ti-item-seq">#' +
           escapeHtml(entry.id) +
-          " · " +
-          escapeHtml(formatTime(entry.started_at)) +
           "</span>" +
           "</div>" +
           "</button>";
@@ -1756,10 +1743,10 @@
 
       listEl.querySelectorAll(".ti-item").forEach((row) => {
         row.addEventListener("click", () => {
-          const clickedId = Number(row.dataset.id);
+          const clickedKey = row.dataset.key;
           const lastItem = items[items.length - 1];
-          selectedId = clickedId;
-          followLatest = Boolean(lastItem && clickedId === lastItem.id);
+          selectedKey = clickedKey;
+          followLatest = Boolean(lastItem && clickedKey === entryKey(lastItem));
           renderList();
         });
       });
@@ -1768,7 +1755,7 @@
     }
 
     function renderDetail() {
-      const entry = allEntries.find((e) => e.id === selectedId);
+      const entry = allEntries.find((e) => entryKey(e) === selectedKey);
       if (!entry) {
         if (lastDetailKey !== "empty") {
           lastDetailKey = "empty";
@@ -1781,7 +1768,7 @@
       }
 
       const detailKey =
-        entry.id +
+        entryKey(entry) +
         ":" +
         activeViewTab +
         ":" +
@@ -1803,19 +1790,27 @@
       const chLabel = isBack ? "BACKCHANNEL" : "FRONTCHANNEL";
       renderedJwtTokens = [];
 
-      const reqTitle = isBack ? "Outgoing Request" : "Incoming Request";
-      const reqDirClass = isBack ? "outgoing" : "incoming";
-      const reqArrow = isBack ? "↑" : "↓";
-      const reqSub = isBack
-        ? "Client → " + (entry.host || "upstream")
-        : "Browser → Client";
+      // Always name both ends of the exchange instead of relying on
+      // "incoming"/"outgoing", which depend on whose point of view you take.
+      // Request: requester → responder. Response: responder → requester.
+      const flowParts = splitFlow(entry.flow);
+      const reqSub = flowParts
+        ? flowParts[0] + " → " + flowParts[1]
+        : isBack
+          ? "Client → " + (entry.host || "upstream")
+          : "Browser → Client";
+      const respSub = flowParts
+        ? flowParts[1] + " → " + flowParts[0]
+        : isBack
+          ? (entry.host || "upstream") + " → Client"
+          : "Client → Browser";
 
-      const respTitle = isBack ? "Incoming Response" : "Outgoing Response";
-      const respDirClass = isBack ? "incoming" : "outgoing";
-      const respArrow = isBack ? "↓" : "↑";
-      const respSub = isBack
-        ? (entry.host || "upstream") + " → Client"
-        : "Client → Browser";
+      const reqTitle = "Request";
+      const reqDirClass = "request";
+      const reqArrow = "→";
+      const respTitle = "Response";
+      const respDirClass = "response";
+      const respArrow = "←";
 
       const queryRows = parseQueryRows(entry.url);
       const reqHeaderRows = headersToRows(entry.request_headers);
@@ -1948,7 +1943,7 @@
         " " +
         flowKind(entry.flow) +
         '">' +
-        escapeHtml(entry.flow) +
+        renderFlowDirection(entry.flow) +
         "</span>" +
         '<span class="' +
         statusClass(entry) +
@@ -2060,12 +2055,15 @@
             });
             const data = await res.json();
             slot.innerHTML = renderVerifyResultHTML(data);
-            if (data.jwks_entry_id && !allEntries.some((e) => e.id === data.jwks_entry_id)) {
+            if (
+              data.jwks_entry_id &&
+              !allEntries.some((e) => entrySource(e) === "client" && e.id === data.jwks_entry_id)
+            ) {
               fetchTraffic(true);
             }
             slot.querySelectorAll(".ti-jump-jwks-btn").forEach((jump) => {
               jump.addEventListener("click", () => {
-                selectTrafficEntry(Number(jump.dataset.entryId));
+                selectTrafficEntry(Number(jump.dataset.entryId), "client");
               });
             });
           } catch (err) {
@@ -2081,10 +2079,15 @@
       });
     }
 
-    async function selectTrafficEntry(id) {
+    async function selectTrafficEntry(id, source = "client") {
       if (!id) return;
-      if (!allEntries.some((e) => e.id === id)) {
+      let key = source + ":" + id;
+      if (!allEntries.some((e) => entryKey(e) === key)) {
         await fetchTraffic(true);
+      }
+      if (!allEntries.some((e) => entryKey(e) === key)) {
+        const fallback = allEntries.find((e) => e.id === id);
+        if (fallback) key = entryKey(fallback);
       }
       if (activeFilter !== "all") {
         activeFilter = "all";
@@ -2094,11 +2097,11 @@
         searchQuery = "";
         if (searchInput) searchInput.value = "";
       }
-      selectedId = id;
+      selectedKey = key;
       followLatest = false;
       lastDetailKey = null;
       renderList();
-      const row = listEl.querySelector('.ti-item[data-id="' + id + '"]');
+      const row = listEl.querySelector('.ti-item[data-key="' + key + '"]');
       if (row) {
         row.scrollIntoView({ block: "nearest" });
       }
@@ -2180,15 +2183,15 @@
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const items = filteredEntries();
       if (items.length === 0) return;
-      const idx = items.findIndex((item) => item.id === selectedId);
+      const idx = items.findIndex((item) => entryKey(item) === selectedKey);
       if (idx === -1) return;
       const nextIdx = e.key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(items.length - 1, idx + 1);
       if (nextIdx === idx) return;
       e.preventDefault();
-      selectedId = items[nextIdx].id;
+      selectedKey = entryKey(items[nextIdx]);
       followLatest = nextIdx === items.length - 1;
       renderList();
-      const activeEl = listEl.querySelector('.ti-item[data-id="' + selectedId + '"]');
+      const activeEl = listEl.querySelector('.ti-item[data-key="' + selectedKey + '"]');
       if (activeEl) {
         activeEl.focus();
         activeEl.scrollIntoView({ block: "nearest" });

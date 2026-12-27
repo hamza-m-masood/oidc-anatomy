@@ -306,6 +306,9 @@ func TestTrafficHandlersAndSSEStream(t *testing.T) {
 	if len(payload.Entries) != 1 || payload.Entries[0].Channel != ChannelFrontchannel {
 		t.Fatalf("unexpected GET /traffic entries: %+v", payload.Entries)
 	}
+	if got := payload.Entries[0].Flow; got != "Browser → Client" {
+		t.Errorf("frontchannel flow = %q, want %q", got, "Browser → Client")
+	}
 
 	// POST /traffic returns 405
 	postRec := httptest.NewRecorder()

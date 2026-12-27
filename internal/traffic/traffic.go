@@ -129,7 +129,7 @@ func (tr *TrafficRecorder) WrapFrontchannel(next http.Handler) http.Handler {
 
 		id := tr.begin(TrafficEntry{
 			Channel:        ChannelFrontchannel,
-			Flow:           "Browser ↔ Client",
+			Flow:           "Browser → Client",
 			Summary:        describeExchange(ChannelFrontchannel, r.URL.Path),
 			StartedAt:      start,
 			Method:         r.Method,

@@ -97,7 +97,7 @@ def describe_exchange(channel, path, request_body):
 def flow_label(channel):
     """The Flow column in the Observer UI."""
     if channel == "frontchannel":
-        return "Browser ↔ IdP (mitmproxy)"
+        return "Browser → IdP (mitmproxy)"
     return "Component → IdP (mitmproxy)"
 
 
@@ -319,7 +319,7 @@ def selftest():
     assert [e["summary"] for e in entries] == [
         "Authorization Redirect", "Token Exchange (PKCE)", "OIDC Discovery"], entries
     assert entries[0]["channel"] == "frontchannel"
-    assert entries[0]["flow"] == "Browser ↔ IdP (mitmproxy)"
+    assert entries[0]["flow"] == "Browser → IdP (mitmproxy)"
     assert entries[1]["channel"] == "backchannel"
     assert entries[1]["flow"] == "Component → IdP (mitmproxy)"
     assert entries[2]["request_headers"]["Accept"] == ["application/json"]
