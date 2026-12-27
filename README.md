@@ -80,10 +80,14 @@ Copy `.env.example` to `.env` and configure your OIDC provider:
 | `OIDC_LOGOUT_URL` | No | Optional override for discovered `end_session_endpoint` |
 | `OIDC_JWT_ALGORITHMS` | No | Comma-separated JWT algorithms allowed by `:8080` (default: `RS256,RS384,RS512,ES256,ES384,ES512,PS256,EdDSA`) |
 | `SESSION_SECRET` | Web Client | Secret key for signing the `HttpOnly` session cookie |
+| `COOKIE_SECURE` | No | Force the session cookie `Secure` flag (`true`/`false`); defaults to `true` when `OIDC_ISSUER_URL` is `https://` |
+| `HOST` | No | Bind host for the Web Client (`:3000`) and API (`:8080`); default `127.0.0.1` (loopback only) |
 | `API_REQUIRED_SCOPE` | No | Scope/permission enforced by `/api/private-scoped` (default `read:messages`) |
 | `OBSERVER_URL` | No | Web Client: forward captured traffic to the Traffic Observer (default `http://localhost:4000`; empty disables) |
 | `OBSERVER_ADDR` | Observer | Bind address for the Traffic Observer (default `127.0.0.1:4000`) |
 | `CLIENT_BASE_URL` | Observer | Where the observer finds the web client for its `/jwt/verify` proxy (default `http://localhost:3000`) |
+
+> **Local lab only.** This workbench deliberately records access tokens, ID tokens, cookies, client secrets, and authorization codes so you can inspect them. The client and API bind to `127.0.0.1` by default, and the observer only binds to `127.0.0.1:4000`. Do **not** expose these services (or the observer's `/internal/entries` ingest endpoint) to the public internet. If you need to reach the lab from another device, set `HOST=0.0.0.0` deliberately and understand that anyone on that network can read the captured traffic.
 
 > **Backward compatibility:** Existing `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, and `AUTH0_CALLBACK_URL` environment variables continue to work automatically as fallbacks.
 

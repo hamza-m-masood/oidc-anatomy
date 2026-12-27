@@ -3,6 +3,7 @@
 package config
 
 import (
+	"net"
 	"os"
 	"strings"
 )
@@ -14,6 +15,8 @@ const (
 	DefaultBaseScopes       = "openid profile email"
 	DefaultCallbackURL      = "http://localhost:3000/callback"
 	DefaultAPIPort          = "8080"
+	DefaultClientPort       = "3000"
+	DefaultHost             = "127.0.0.1"
 )
 
 // Or returns the trimmed value of primary, falling back to fallback when
@@ -23,6 +26,34 @@ func Or(primary, fallback string) string {
 		return v
 	}
 	return strings.TrimSpace(os.Getenv(fallback))
+}
+
+// Host returns the bind host for the client and API servers. It defaults to
+// loopback (127.0.0.1) because the workbench records tokens and secrets; set
+// HOST=0.0.0.0 only when you deliberately want to expose it on your network.
+func Host() string {
+	if v := strings.TrimSpace(os.Getenv("HOST")); v != "" {
+		return v
+	}
+	return DefaultHost
+}
+
+// ListenAddr joins the configured bind host with port.
+func ListenAddr(port string) string {
+	return net.JoinHostPort(Host(), port)
+}
+
+// SecureCookies reports whether the session cookie should carry the Secure
+// flag. COOKIE_SECURE (true/false/1/0/yes/no/on/off) overrides the default,
+// which is true for an https:// issuer and false for local http:// labs.
+func SecureCookies(issuerURL string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SECURE"))) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(issuerURL)), "https://")
 }
 
 // ObserverURL returns OBSERVER_URL with trailing slashes removed, or "" when

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/gorilla/sessions"
+
+	"github.com/hamza-m-masood/oidc-anatomy/internal/config"
 )
 
 // store is the signed cookie store. The cookie is small (session ID + profile);
@@ -22,13 +24,15 @@ func init() {
 // initSessionStore configures the signed cookie store used for browser
 // sessions. The OAuth tokens themselves live in the server-side SessionVault;
 // the cookie only carries the session ID and the small profile map.
-func initSessionStore() {
+// The Secure flag follows the issuer scheme (HTTPS -> true) unless
+// COOKIE_SECURE explicitly overrides it.
+func initSessionStore(issuerURL string) {
 	store = sessions.NewCookieStore([]byte(os.Getenv("SESSION_SECRET")))
 	store.Options = &sessions.Options{
 		Path:     "/",
 		MaxAge:   86400,
 		HttpOnly: true,
-		Secure:   false, // Set to true in production (requires HTTPS)
+		Secure:   config.SecureCookies(issuerURL),
 		SameSite: http.SameSiteLaxMode,
 	}
 }

@@ -70,12 +70,15 @@ func main() {
 	})
 
 	srv := &http.Server{
-		Addr:              "0.0.0.0:" + port,
+		Addr:              config.ListenAddr(port),
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
-	log.Printf("Protected API listening on http://localhost:%s/", port)
+	log.Printf("Protected API listening on http://%s/", srv.Addr)
 	log.Printf("  OIDC Issuer:    %s", issuerURL)
 	log.Printf("  Audience:       %s", audience)
 	log.Printf("  Required scope: %s (for /api/private-scoped)", requiredScope)

@@ -87,6 +87,9 @@ func main() {
 		Addr:              addr,
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		// No WriteTimeout: /traffic/stream is a long-lived SSE response.
 	}
 
 	log.Printf("OIDC Anatomy Traffic Observer listening on http://%s/", addr)

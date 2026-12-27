@@ -9,6 +9,7 @@ import (
 
 	"github.com/joho/godotenv"
 
+	"github.com/hamza-m-masood/oidc-anatomy/internal/config"
 	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
@@ -19,8 +20,6 @@ var templates *template.Template
 func main() {
 	// .env file is optional; in Docker, env vars come from --env-file flag.
 	_ = godotenv.Load()
-
-	initSessionStore()
 
 	// Wrap the client's outbound OIDC calls in a recorder so the Traffic
 	// Observer can show every discovery, JWKS, token and userinfo exchange.
@@ -33,6 +32,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to initialize the OIDC authenticator: %v", err)
 	}
+
+	initSessionStore(auth.IssuerURL)
 
 	templates = template.Must(template.ParseGlob("templates/*.html"))
 
@@ -49,9 +50,25 @@ func main() {
 		log.Print("Traffic Observer disabled (set OBSERVER_URL=http://localhost:4000 to view captured traffic)")
 	}
 
-	log.Printf("OIDC Anatomy listening on http://localhost:3000/ (provider: %s)", auth.IssuerURL)
-	if err := http.ListenAndServe("0.0.0.0:3000", mux); err != nil {
+	addr := config.ListenAddr(config.DefaultClientPort)
+	srv := newClientServer(addr, mux)
+
+	log.Printf("OIDC Anatomy listening on http://%s/ (provider: %s)", addr, auth.IssuerURL)
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("There was an error with the http server: %v", err)
+	}
+}
+
+// newClientServer keeps the client's HTTP timeouts in one place and makes the
+// server settings easy to test without opening a socket.
+func newClientServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 }
 
