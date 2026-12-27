@@ -27,6 +27,7 @@ Against your real provider (Auth0 or any OIDC IdP), everything comes from `.env`
 ```bash
 cp .env.example .env    # fill in issuer, client id/secret, audience
 make run                 # client + Observer + API, one Ctrl+C to stop
+make pull-run            # git pull + rebuild + run, all in one command
 ```
 
 Individual pieces (`make help` lists everything):
