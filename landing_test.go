@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 func TestLandingPageShowsMascotAndProjectName(t *testing.T) {

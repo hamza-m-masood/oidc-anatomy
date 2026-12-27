@@ -7,7 +7,7 @@ import (
 	"io"
 	"net/http"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 // ingestBodyLimit caps a single forwarded batch at 32 MiB — far beyond

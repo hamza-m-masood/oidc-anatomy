@@ -12,7 +12,7 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 // The observer's templates and favicon assets are embedded into the binary, so

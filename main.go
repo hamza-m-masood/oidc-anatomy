@@ -9,7 +9,7 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 // templates holds every parsed HTML page from templates/*.html. It is set once

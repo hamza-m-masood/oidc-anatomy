@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"myapp/internal/config"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/config"
 )
 
 // envOrFallback returns the first non-blank environment variable value.

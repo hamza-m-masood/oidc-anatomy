@@ -10,8 +10,8 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"myapp/internal/config"
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/config"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 // envOrFallback returns the first non-blank environment variable value.

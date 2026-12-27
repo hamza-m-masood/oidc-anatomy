@@ -18,7 +18,7 @@ import (
 
 	"github.com/gorilla/sessions"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 func setupRootTest(t *testing.T) {

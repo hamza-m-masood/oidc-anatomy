@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 // TestIngestHandlerUpsertsByEntryID verifies forwarded entries arrive twice

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 func testJWKSJSON(t *testing.T, kids ...string) string {

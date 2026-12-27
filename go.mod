@@ -1,4 +1,4 @@
-module myapp
+module github.com/hamza-m-masood/oidc-anatomy
 
 go 1.27.5
 

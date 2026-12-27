@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"myapp/internal/config"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/config"
 )
 
 // OIDCDiscovery holds the endpoints advertised by /.well-known/openid-configuration.

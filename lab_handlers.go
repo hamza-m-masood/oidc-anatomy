@@ -10,7 +10,7 @@ import (
 
 	"github.com/gorilla/sessions"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 // Token modes understood by /call-api.
