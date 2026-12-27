@@ -49,7 +49,7 @@ func TestIngestHandlerUpsertsByEntryID(t *testing.T) {
 
 	// Same ID from a different source (client vs resource) is a DIFFERENT
 	// entry - each process numbers its own entries from 1.
-	if code := post(`{"entries":[{"id":7,"source":"resource","channel":"backchannel","flow":"Resource → OIDC Provider","summary":"JWKS Public Keys","method":"GET","path":"/jwks","completed":true}]}`); code != http.StatusOK {
+	if code := post(`{"entries":[{"id":7,"source":"resource","channel":"backchannel","flow":"Protected Resource → OIDC Provider","summary":"JWKS Public Keys","method":"GET","path":"/jwks","completed":true}]}`); code != http.StatusOK {
 		t.Fatalf("ingest second source: status %d", code)
 	}
 	entries = recorder.List()

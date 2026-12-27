@@ -1663,8 +1663,8 @@
     // (green), resource->IdP (purple).
     function flowKind(flow) {
       if (!flow) return "";
-      if (flow.indexOf("Resource →") === 0) return "resource";
-      if (flow.indexOf("Client → Resource") === 0) return "api";
+      if (flow.indexOf("Protected Resource →") === 0 || flow.indexOf("Resource →") === 0) return "resource";
+      if (flow.indexOf("Client → Protected Resource") === 0 || flow.indexOf("Client → Resource") === 0) return "api";
       if (flow.indexOf("Client → OIDC") === 0 || flow.indexOf("Component →") === 0) return "oidc";
       if (flow.indexOf("Browser") === 0) return "browser";
       return "";
