@@ -459,6 +459,22 @@
     white-space: nowrap;
   }
 
+  .ti-item-flow.browser {
+    color: var(--ti-flow-browser);
+  }
+
+  .ti-item-flow.oidc {
+    color: var(--ti-flow-oidc);
+  }
+
+  .ti-item-flow.api {
+    color: var(--ti-flow-api);
+  }
+
+  .ti-item-flow.resource {
+    color: var(--ti-flow-resource);
+  }
+
   .ti-status {
     display: inline-flex;
     align-items: center;
@@ -496,25 +512,6 @@
     background: var(--err-bg);
     border-color: var(--err-line);
     color: var(--err-ink);
-  }
-
-  /* Sidebar rows are colour-coded by channel only (front/back): keep
-     methods and status badges neutral inside the list. */
-  .ti-item .ti-method,
-  .ti-item .ti-method.POST,
-  .ti-item .ti-method.DELETE {
-    color: var(--ti-ink-2);
-  }
-
-  .ti-item .ti-status,
-  .ti-item .ti-status.s2xx,
-  .ti-item .ti-status.s3xx,
-  .ti-item .ti-status.s4xx,
-  .ti-item .ti-status.s5xx,
-  .ti-item .ti-status.serr {
-    background: var(--inlay);
-    border-color: var(--ti-line);
-    color: var(--ti-ink-2);
   }
 
   .ti-ms {
@@ -1714,11 +1711,12 @@
       for (const entry of items) {
         const isBack = entry.channel === "backchannel";
         const chClass = isBack ? "backchannel" : "frontchannel";
+        const kind = flowKind(entry.flow);
         const isSelected = entryKey(entry) === selectedKey;
         const displayPath = entry.path || entry.url;
 
-        // Keep the sidebar colour coding to channel (front/back) only;
-        // the flow text names both ends without adding another colour.
+        // Row stripe/selected background stay channel-only (front/back);
+        // the flow line below carries the per-flow colour.
         html +=
           '<button type="button" class="ti-item ' +
           chClass +
@@ -1761,7 +1759,11 @@
           "</span>" +
           "</div>" +
           (entry.flow
-            ? '<div class="ti-item-flow">' + escapeHtml(flowChipText(entry.flow)) + "</div>"
+            ? '<div class="ti-item-flow ' +
+              kind +
+              '">' +
+              escapeHtml(flowChipText(entry.flow)) +
+              "</div>"
             : "") +
           "</button>";
       }
