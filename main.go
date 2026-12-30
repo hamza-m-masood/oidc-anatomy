@@ -2,15 +2,41 @@ package main
 
 import (
 	"context"
+	"embed"
 	"html/template"
+	"io/fs"
 	"log"
 	"net/http"
 	"time"
 
 	"github.com/joho/godotenv"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/config"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
+
+// The client embeds its HTML templates and static assets so bin/client works
+// from any directory (not just the repo root), matching the observer.
+//
+//go:embed templates/*.html assets/*
+var embeddedFiles embed.FS
+
+// clientAssetsFS is the embedded assets/ subtree served at /assets/.
+var clientAssetsFS = mustSubFS(embeddedFiles, "assets")
+
+func mustSubFS(fsys fs.FS, dir string) fs.FS {
+	sub, err := fs.Sub(fsys, dir)
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// loadClientTemplates parses every embedded HTML page. Tests can still swap
+// the package-level templates variable directly when needed.
+func loadClientTemplates() (*template.Template, error) {
+	return template.ParseFS(embeddedFiles, "templates/*.html")
+}
 
 // templates holds every parsed HTML page from templates/*.html. It is set once
 // at startup (and by tests) because handlers are simple closures over it.
@@ -19,8 +45,6 @@ var templates *template.Template
 func main() {
 	// .env file is optional; in Docker, env vars come from --env-file flag.
 	_ = godotenv.Load()
-
-	initSessionStore()
 
 	// Wrap the client's outbound OIDC calls in a recorder so the Traffic
 	// Observer can show every discovery, JWKS, token and userinfo exchange.
@@ -34,7 +58,9 @@ func main() {
 		log.Fatalf("Failed to initialize the OIDC authenticator: %v", err)
 	}
 
-	templates = template.Must(template.ParseGlob("templates/*.html"))
+	initSessionStore(auth.IssuerURL)
+
+	templates = template.Must(loadClientTemplates())
 
 	mux := newServerMux(auth, recorder)
 
@@ -49,9 +75,25 @@ func main() {
 		log.Print("Traffic Observer disabled (set OBSERVER_URL=http://localhost:4000 to view captured traffic)")
 	}
 
-	log.Printf("OIDC Anatomy listening on http://localhost:3000/ (provider: %s)", auth.IssuerURL)
-	if err := http.ListenAndServe("0.0.0.0:3000", mux); err != nil {
+	addr := config.ListenAddr(config.ClientPort())
+	srv := newClientServer(addr, mux)
+
+	log.Printf("OIDC Anatomy listening on http://%s/ (provider: %s)", addr, auth.IssuerURL)
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("There was an error with the http server: %v", err)
+	}
+}
+
+// newClientServer keeps the client's HTTP timeouts in one place and makes the
+// server settings easy to test without opening a socket.
+func newClientServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 }
 
@@ -59,9 +101,9 @@ func newServerMux(auth *Authenticator, recorder *traffic.TrafficRecorder) *http.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", HomeHandler(auth))
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "assets/favicon.ico")
+		http.ServeFileFS(w, r, embeddedFiles, "assets/favicon.ico")
 	})
-	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("assets"))))
+	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(clientAssetsFS))))
 	mux.Handle("/login", recorder.WrapFrontchannel(LoginHandler(auth)))
 	mux.Handle("/callback", recorder.WrapFrontchannel(CallbackHandler(auth)))
 	mux.Handle("/user", recorder.WrapFrontchannel(UserHandler(auth)))

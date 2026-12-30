@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 // JWK represents a single JSON Web Key from /.well-known/jwks.json.

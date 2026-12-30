@@ -229,6 +229,11 @@
         color: var(--ink-2);
         font-weight: 600;
       }
+      .err-table td.mismatch {
+        background: var(--err-bg);
+        color: var(--err-ink-strong);
+        font-weight: 650;
+      }
       .err-hint {
         font-size: 0.78rem;
         color: var(--ink-2);
@@ -259,17 +264,29 @@
         </div>
         <div class="err-body">
           <p class="err-msg">{{.Message}}</p>
-          {{if or .ExpectedState .ReceivedState}}
+          {{if or .ExpectedState .ReceivedState .ExpectedNonce .ReceivedNonce}}
           <table class="err-table">
             <tbody>
+              {{if or .ExpectedState .ReceivedState}}
               <tr>
                 <td>Expected state (session)</td>
                 <td>{{if .ExpectedState}}{{.ExpectedState}}{{else}}(empty){{end}}</td>
               </tr>
               <tr>
                 <td>Received state (/callback)</td>
-                <td>{{if .ReceivedState}}{{.ReceivedState}}{{else}}(empty){{end}}</td>
+                <td{{if ne .ExpectedState .ReceivedState}} class="mismatch"{{end}}>{{if .ReceivedState}}{{.ReceivedState}}{{else}}(empty){{end}}</td>
               </tr>
+              {{end}}
+              {{if or .ExpectedNonce .ReceivedNonce}}
+              <tr>
+                <td>Expected nonce (session)</td>
+                <td>{{if .ExpectedNonce}}{{.ExpectedNonce}}{{else}}(empty){{end}}</td>
+              </tr>
+              <tr>
+                <td>Received nonce (ID token)</td>
+                <td{{if ne .ExpectedNonce .ReceivedNonce}} class="mismatch"{{end}}>{{if .ReceivedNonce}}{{.ReceivedNonce}}{{else}}(empty){{end}}</td>
+              </tr>
+              {{end}}
             </tbody>
           </table>
           {{end}}

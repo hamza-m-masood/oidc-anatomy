@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 // TestIngestHandlerUpsertsByEntryID verifies forwarded entries arrive twice
@@ -29,8 +29,8 @@ func TestIngestHandlerUpsertsByEntryID(t *testing.T) {
 		return resp.StatusCode
 	}
 
-	inflight := `{"entries":[{"id":7,"channel":"frontchannel","flow":"Browser → Client","summary":"Authorization Callback","method":"GET","url":"http://localhost:3000/callback","host":"localhost:3000","path":"/callback","completed":false}]}`
-	completed := `{"entries":[{"id":7,"channel":"frontchannel","flow":"Browser → Client","summary":"Authorization Callback","method":"GET","url":"http://localhost:3000/callback","host":"localhost:3000","path":"/callback","status_code":307,"response_body":"moved","completed":true}]}`
+	inflight := `{"entries":[{"id":7,"channel":"frontchannel","flow":"Authorization Server → Browser → Client","summary":"Authorization Callback","method":"GET","url":"http://localhost:3000/callback","host":"localhost:3000","path":"/callback","completed":false}]}`
+	completed := `{"entries":[{"id":7,"channel":"frontchannel","flow":"Authorization Server → Browser → Client","summary":"Authorization Callback","method":"GET","url":"http://localhost:3000/callback","host":"localhost:3000","path":"/callback","status_code":307,"response_body":"moved","completed":true}]}`
 
 	if code := post(inflight); code != http.StatusOK {
 		t.Fatalf("ingest inflight: status %d", code)
@@ -133,6 +133,12 @@ func TestObserverTemplatesRender(t *testing.T) {
 		"/traffic/stream",
 		"http://localhost:3000",
 		"/assets/favicon-32.png",
+		`id="ti-redact-toggle"`,
+		`id="ti-export-all-btn"`,
+		`id="ti-download-json"`,
+		"ti-notice",
+		"What to notice",
+		"what_to_notice",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("index.html missing %q", want)

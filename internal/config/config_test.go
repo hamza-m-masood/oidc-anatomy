@@ -80,3 +80,70 @@ func TestObserverURL(t *testing.T) {
 		t.Fatalf("expected empty observer URL, got %q", got)
 	}
 }
+
+func TestHostAndListenAddr(t *testing.T) {
+	t.Run("defaults to loopback", func(t *testing.T) {
+		t.Setenv("HOST", "")
+		if got := Host(); got != "127.0.0.1" {
+			t.Fatalf("expected 127.0.0.1, got %q", got)
+		}
+		if got := ListenAddr("3000"); got != "127.0.0.1:3000" {
+			t.Fatalf("expected 127.0.0.1:3000, got %q", got)
+		}
+	})
+
+	t.Run("HOST overrides bind host", func(t *testing.T) {
+		t.Setenv("HOST", " 0.0.0.0 ")
+		if got := ListenAddr("8080"); got != "0.0.0.0:8080" {
+			t.Fatalf("expected 0.0.0.0:8080, got %q", got)
+		}
+	})
+
+	t.Run("IPv6 host is bracketed", func(t *testing.T) {
+		t.Setenv("HOST", "::1")
+		if got := ListenAddr("3000"); got != "[::1]:3000" {
+			t.Fatalf("expected [::1]:3000, got %q", got)
+		}
+	})
+
+	t.Run("CLIENT_PORT overrides default", func(t *testing.T) {
+		t.Setenv("CLIENT_PORT", "3300")
+		if got := ClientPort(); got != "3300" {
+			t.Fatalf("expected 3300, got %q", got)
+		}
+		t.Setenv("CLIENT_PORT", "")
+		if got := ClientPort(); got != "3000" {
+			t.Fatalf("expected default 3000, got %q", got)
+		}
+	})
+}
+
+func TestSecureCookies(t *testing.T) {
+	t.Run("https issuer defaults secure", func(t *testing.T) {
+		t.Setenv("COOKIE_SECURE", "")
+		if !SecureCookies("https://tenant.auth0.com/") {
+			t.Fatal("expected https issuer to use secure cookies")
+		}
+	})
+
+	t.Run("http issuer defaults insecure", func(t *testing.T) {
+		t.Setenv("COOKIE_SECURE", "")
+		if SecureCookies("http://localhost:5555/") {
+			t.Fatal("expected http localhost issuer to use insecure cookies")
+		}
+	})
+
+	t.Run("COOKIE_SECURE true overrides http issuer", func(t *testing.T) {
+		t.Setenv("COOKIE_SECURE", "true")
+		if !SecureCookies("http://localhost:5555/") {
+			t.Fatal("expected COOKIE_SECURE=true to force secure cookies")
+		}
+	})
+
+	t.Run("COOKIE_SECURE false overrides https issuer", func(t *testing.T) {
+		t.Setenv("COOKIE_SECURE", "0")
+		if SecureCookies("https://tenant.auth0.com/") {
+			t.Fatal("expected COOKIE_SECURE=0 to force insecure cookies")
+		}
+	})
+}

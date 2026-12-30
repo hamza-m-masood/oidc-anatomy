@@ -7,10 +7,14 @@
 #   make observer  just the Traffic Observer (:4000)
 #   make api       just the protected resource (:8080, uses .env)
 #   make test      go tests + mitmproxy-bridge selftest
+#   make check     format check + vet + race tests + bridge selftest (CI gate)
+#   make e2e       full-stack HTTP smoke test against the fake IdP
+#   make keycloak-smoke  real-provider smoke test against Keycloak (see docs)
 #
 # `make help` lists everything.
 
 GO ?= go
+GOFMT ?= gofmt
 
 # Defaults for `make demo`. The demo targets override the environment on the
 # command line, so a real .env is never touched; individual `make client` /
@@ -22,7 +26,7 @@ AUDIENCE      ?= https://api.example.com
 SESSION_SECRET ?= dev-session-secret-not-for-production
 OBSERVER_URL  ?= http://localhost:4000
 
-.PHONY: help build run pull-run demo client observer api idp test vet bridge clean
+.PHONY: help build run pull-run demo client observer api idp test check e2e keycloak-smoke vet bridge clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}'
@@ -31,13 +35,14 @@ help: ## Show this help
 # itself skips unchanged packages, so this stays fast.
 GO_SOURCES := $(shell find . -name '*.go' -not -path './bin/*')
 
-# The observer embeds its templates and favicon assets with go:embed, so
-# template-only edits must also count as build inputs for bin/observer.
+# The client and observer embed their templates and favicon assets with
+# go:embed, so template-only edits must also count as build inputs.
+CLIENT_EMBEDS := $(shell find templates assets -type f)
 OBSERVER_EMBEDS := $(shell find cmd/observer/templates cmd/observer/assets -type f)
 
 build: bin/client bin/observer bin/api ## Build the three servers into bin/
 
-bin/client: $(GO_SOURCES) go.mod
+bin/client: $(GO_SOURCES) $(CLIENT_EMBEDS) go.mod
 	$(GO) build -o bin/client .
 
 bin/observer: $(GO_SOURCES) $(OBSERVER_EMBEDS) go.mod
@@ -90,6 +95,22 @@ idp: ## Run the built-in fake Auth0-shaped IdP alone on :5555
 
 test: ## Run all Go tests + the mitmproxy-bridge selftest
 	$(GO) test ./...
+	python3 mitm_observer_bridge.py --selftest
+
+e2e: build ## Run the full-stack HTTP smoke test (fake IdP -> client -> observer -> API)
+	python3 tools/e2e_smoke.py
+
+keycloak-smoke: build ## Run the real-provider smoke test (needs docker-compose.keycloak.yml running)
+	python3 tools/keycloak_smoke.py
+
+check: ## Format check, vet, race tests and bridge selftest (what CI runs)
+	@unformatted="$$($(GOFMT) -l .)"; \
+	if [ -n "$$unformatted" ]; then \
+		echo "gofmt needed:"; echo "$$unformatted"; \
+		echo "Run: gofmt -w ."; exit 1; \
+	fi
+	$(GO) vet ./...
+	$(GO) test -race -count=1 ./...
 	python3 mitm_observer_bridge.py --selftest
 
 vet: ## go vet everything

@@ -21,7 +21,7 @@ import (
 
 	"github.com/gorilla/sessions"
 
-	"myapp/internal/traffic"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/traffic"
 )
 
 func signTestRS256JWT(t *testing.T, priv *rsa.PrivateKey, kid string, claims map[string]any) string {
@@ -455,6 +455,15 @@ func TestLoginAndCallbackNonceMismatch(t *testing.T) {
 	body := cbRec.Body.String()
 	if !strings.Contains(body, "nonce_mismatch") || !strings.Contains(body, "Nonce Mismatch") {
 		t.Errorf("expected nonce mismatch error page, got: %s", body[:min(len(body), 400)])
+	}
+	if !strings.Contains(body, "Expected nonce (session)") || !strings.Contains(body, "Received nonce (ID token)") {
+		t.Errorf("expected expected-vs-actual nonce table on error page, got: %s", body[:min(len(body), 800)])
+	}
+	if !strings.Contains(body, sentNonce) {
+		t.Errorf("expected received nonce %q on error page", sentNonce)
+	}
+	if !strings.Contains(body, `class="mismatch"`) {
+		t.Errorf("expected mismatch cell highlighting on nonce error page")
 	}
 }
 
@@ -904,6 +913,9 @@ func TestRenderAllLearningTemplates(t *testing.T) {
 		if !strings.Contains(errBuf.String(), want) {
 			t.Errorf("callback_error.html missing %q", want)
 		}
+	}
+	if !strings.Contains(errBuf.String(), `class="mismatch"`) {
+		t.Error("callback_error.html should highlight the mismatched received value")
 	}
 	// The Traffic Inspector now lives on the standalone observer (:4000),
 	// so client pages must no longer embed it.

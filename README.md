@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/oidc-gopher.png" alt="OIDC Anatomy Gopher Mascot" width="220" />
+  <img src="assets/oidc-gopher.png" alt="OIDC Anatomy Gopher Mascot" width="180" />
 </p>
 
 <h1 align="center">OIDC Anatomy</h1>
@@ -8,7 +8,15 @@
   An interactive, provider-agnostic Go workbench for dissecting <strong>OpenID Connect (OIDC)</strong> and <strong>OAuth 2.0</strong> flows end to end.
 </p>
 
-Separates an **OIDC Web Client** (`:3000`) with a live frontchannel/backchannel HTTP Traffic Inspector from a **Protected Resource API** (`:8080`) that validates JWT access tokens against any OIDC provider's discovered JWKS.
+<p align="center">
+  <img src="assets/demo.gif" alt="OIDC Anatomy demo: sign in, then inspect every hop in the Traffic Observer" width="900" />
+</p>
+
+<p align="center">
+  <a href="docs/demo-video-script.md">75-second demo video script</a> · <a href="docs/keycloak-smoke.md">Keycloak smoke test</a>
+</p>
+
+Separates an **OIDC Web Client** (`:3000`) with a live frontchannel/backchannel HTTP Traffic Observer from a **Protected Resource API** (`:8080`) that validates JWT access tokens against any OIDC provider's discovered JWKS.
 
 Works with **any standard OIDC provider** supporting Discovery (`/.well-known/openid-configuration`), including **Keycloak**, **Auth0**, **Okta**, **Microsoft Entra ID**, **Google**, **Amazon Cognito**, and **Dex**.
 
@@ -80,10 +88,15 @@ Copy `.env.example` to `.env` and configure your OIDC provider:
 | `OIDC_LOGOUT_URL` | No | Optional override for discovered `end_session_endpoint` |
 | `OIDC_JWT_ALGORITHMS` | No | Comma-separated JWT algorithms allowed by `:8080` (default: `RS256,RS384,RS512,ES256,ES384,ES512,PS256,EdDSA`) |
 | `SESSION_SECRET` | Web Client | Secret key for signing the `HttpOnly` session cookie |
+| `COOKIE_SECURE` | No | Force the session cookie `Secure` flag (`true`/`false`); defaults to `true` when `OIDC_ISSUER_URL` is `https://` |
+| `HOST` | No | Bind host for the Web Client (`:3000`) and API (`:8080`); default `127.0.0.1` (loopback only) |
+| `CLIENT_PORT` | No | Web Client port (default `3000`; update `OIDC_CALLBACK_URL` to match if changed) |
 | `API_REQUIRED_SCOPE` | No | Scope/permission enforced by `/api/private-scoped` (default `read:messages`) |
 | `OBSERVER_URL` | No | Web Client: forward captured traffic to the Traffic Observer (default `http://localhost:4000`; empty disables) |
 | `OBSERVER_ADDR` | Observer | Bind address for the Traffic Observer (default `127.0.0.1:4000`) |
 | `CLIENT_BASE_URL` | Observer | Where the observer finds the web client for its `/jwt/verify` proxy (default `http://localhost:3000`) |
+
+> **Local lab only.** This workbench deliberately records access tokens, ID tokens, cookies, client secrets, and authorization codes so you can inspect them. The client and API bind to `127.0.0.1` by default, and the observer only binds to `127.0.0.1:4000`. Do **not** expose these services (or the observer's `/internal/entries` ingest endpoint) to the public internet. If you need to reach the lab from another device, set `HOST=0.0.0.0` deliberately and understand that anyone on that network can read the captured traffic.
 
 > **Backward compatibility:** Existing `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, and `AUTH0_CALLBACK_URL` environment variables continue to work automatically as fallbacks.
 
@@ -147,7 +160,7 @@ streams into the observer live while you click through the login flow.
 ### 1. Interactive Browser Demo
 
 1. Visit `http://localhost:3000`, pick your **Login Flow Options** (PKCE `S256` is enabled by default), and click **Sign in with OIDC**.
-2. On `/user`, use the **API & Attack Lab** tab to test:
+2. Open the **API & Attack Lab** at `http://localhost:3000/lab` (linked from `/user`) to test:
    - `GET /api/public` → `200 OK`
    - `GET /api/private` (session access token) → `200 OK` with verified JWT claims (`sub`, `iss`, `aud`, `iat`, `exp`, `scope`, `permissions`)
    - `GET /api/private-scoped` → `200 OK` (if required scope granted) or `403 Forbidden` (`insufficient_scope`)
@@ -175,17 +188,20 @@ curl -i -H "Authorization: Bearer <ACCESS_TOKEN>" http://localhost:8080/api/priv
 
 ### 3. Interactive OAuth Learning Lab (`/` and `/lab`)
 
-- **Login Flow Options (`/`)**: Toggle **PKCE (`S256`)** (`code_verifier`/`code_challenge`), **`offline_access`** (refresh tokens), **Omit `audience`** (triggers an opaque access token on providers that support `audience`), **Drop required API scope** (`403` on `/api/private-scoped`), and **Break `state`** (triggers CSRF protection `400` at `/callback` with an expected vs. received `state` comparison page).
-- **Session & Tokens Inspector (`/user`)**: Side-by-side comparison of **ID Token**, **Access Token**, and **Refresh Token** with live expiry countdowns, active PKCE/flow parameters, decoded claims, and **Verify vs. JWKS** cryptographic signature checks (`RS256`/`RS384`/`RS512`/`ES256`/`ES384`/`ES512`) linked directly to the captured JWKS entry.
-- **Token Lifecycle & Attack Lab (`/user`)**: Trigger `POST /oauth/refresh` (with refresh-token rotation history) and `POST /oauth/replay-code` (replays the already-redeemed authorization code to observe `invalid_grant`).
+- **Login Flow Options (`/`)**: Toggle **PKCE (`S256`)** (`code_verifier`/`code_challenge`), **`offline_access`** (refresh tokens), **Omit `audience`** (triggers an opaque access token on providers that support `audience`), **Drop required API scope** (`403` on `/api/private-scoped`), **Break `state`** (triggers CSRF protection `400` at `/callback` with expected-vs-received `state`), and **Break `nonce`** (triggers `400` with expected-vs-received `nonce` from the ID token).
+- **Session & Tokens Inspector (`/lab`)**: Side-by-side comparison of **ID Token**, **Access Token**, and **Refresh Token** with live expiry countdowns, active PKCE/flow parameters, decoded claims, and **Verify vs. JWKS** cryptographic signature checks (`RS256`/`RS384`/`RS512`/`ES256`/`ES384`/`ES512`) linked directly to the captured JWKS entry.
+- **Token Lifecycle & Attack Lab (`/lab`)**: Trigger `POST /oauth/refresh` (with refresh-token rotation history) and `POST /oauth/replay-code` (replays the already-redeemed authorization code to observe `invalid_grant`).
 
 ### 4. OAuth HTTP Traffic Observer (`http://localhost:4000`)
 
 The **Traffic Observer** (`cmd/observer`) is a standalone server that watches the client without participating in the flow — like `mitmproxy`, but purpose-built for this lab. The client forwards every captured exchange to the observer's ingest endpoint (`POST /internal/entries`) and keeps no traffic UI of its own, so its pages stay plain OAuth pages.
 
 - **Backchannel (Blue — Server → Server)**: Captures server-to-server HTTP requests from the Go web client to the OIDC provider (`/.well-known/openid-configuration`, token endpoint, JWKS URI, userinfo endpoint) and the Resource Server API (`/api/*`), together with the responses returned.
-- **Frontchannel (Ochre — Browser → Client)**: Captures browser-mediated OAuth hops hitting the Go client (`/login`, `/callback`, `/logout`), including query parameters, cookies, and `Location` redirects. The exchange is shown as the browser's `Browser → Client` request followed by the client's `Client → Browser` response.
-- Includes live SSE updates (`GET /traffic/stream`), `All` / `Backchannel` / `Frontchannel` filters, parsed form/query/redirect tables, and collapsible decoded JWT inspection with one-click JWKS signature verification.
+- **Frontchannel (Ochre — Browser → Client)**: Captures browser-mediated OAuth hops hitting the Go client (`/login`, `/callback`, `/logout`), including query parameters, cookies, and `Location` redirects. `/callback` is labelled **`Authorization Server → Browser → Client`** because the authorization server redirects the browser to the client; the captured HTTP request itself is the browser's `GET /callback`.
+- **Explicit directions**: every exchange is labelled with its full path — `Browser → Client`, `Authorization Server → Browser → Client`, `Client → OIDC Provider`, `Client → Protected Resource`, or `Protected Resource → OIDC Provider` — instead of ambiguous incoming/outgoing wording. Sidebar stripes and flow labels use only the front/back channel colours; HTTP verbs and status badges keep their own semantics; the detail header keeps flow-specific colours.
+- **What to notice**: each exchange gets a quiet, plain-language explanation of what the hop teaches — discovery vs. JWKS, PKCE proof, client authentication, token audience/scope, 401 vs. 403, state/nonce checks, and why the protected resource repeats discovery/JWKS validation.
+- **Shareable traces**: **Copy URL**, **Copy cURL**, per-exchange **Download JSON**, and **Export JSON** for the whole timeline. The **Redact secrets** toggle is on by default and masks tokens, cookies, client secrets, authorization codes, and sensitive query/body fields; turn it off only when you deliberately need the raw values.
+- Includes live SSE updates (`GET /traffic/stream`), `All` / `Backchannel` / `Frontchannel` filters, search, parsed form/query/redirect tables, and collapsible decoded JWT inspection with one-click JWKS signature verification.
 - The observer's **Verify JWT** button is proxied back into the client (`CLIENT_BASE_URL` + `/jwt/verify`), so signature verification — and any JWKS fetch it triggers — happens inside the client and shows up in the traffic you are watching.
 
 ### 4b. Observing third-party apps: the mitmproxy bridge (`mitm_observer_bridge.py`)
@@ -218,14 +234,35 @@ Environment variables:
 Dependency-free self-test (classification, JSON shape, ingest delivery): `python3 mitm_observer_bridge.py --selftest`
 
 For the full Camunda 8 → Auth0 walkthrough (Auth0 tenant prep, the Helm values that route component traffic through the proxy, the JVM truststore recipe, and what each hop should look like in the Observer), see **[docs/observing-camunda.md](docs/observing-camunda.md)**.
-- **Local development only**: the observer intentionally displays full unredacted headers, cookies, secrets, and tokens for educational debugging. Do not expose `/traffic`, `/traffic/stream`, `/internal/entries`, or `/session/tokens` in production.
+- **Local development only**: the observer intentionally displays raw headers, cookies, secrets, and tokens in the page for educational debugging (exports are redacted by default). Do not expose `/traffic`, `/traffic/stream`, `/internal/entries`, or `/session/tokens` in production. The client, API, and observer bind to `127.0.0.1` by default.
 
 ### 5. MITM Token-Tampering Demo (`modify_token.py`)
 
 `modify_token.py` is a `mitmproxy` addon that replaces `access_token` in token endpoint (`*/token`) responses with `"tampered-token"`, illustrating why cryptographic JWT verification at the Resource Server catches modified tokens.
 
-## Tests
+### 6. Real-provider smoke test (Keycloak)
+
+The fake IdP keeps the demo dependency-free, and a real Keycloak smoke test keeps provider integration honest:
 
 ```bash
-go test ./...
+docker compose -f docker-compose.keycloak.yml up -d
+make keycloak-smoke
+docker compose -f docker-compose.keycloak.yml down -v
 ```
+
+`make keycloak-smoke` verifies real discovery/JWKS, a Keycloak-issued token's `aud`/`scope`/`iss`, the protected API's `200`/`401` decisions, and the client's PKCE/state/nonce authorize redirect. See **[docs/keycloak-smoke.md](docs/keycloak-smoke.md)** for the demo realm values and how to run it interactively.
+
+## Tests
+
+CI runs the same checks you can run locally:
+
+```bash
+make check           # gofmt check, go vet, go test -race, mitm bridge selftest
+make e2e             # full-stack smoke test against the fake IdP
+make keycloak-smoke  # real-provider smoke test (start docker-compose.keycloak.yml first)
+```
+
+- **Unit/race tests**: 100% config coverage, ~90% client/traffic coverage, ~80% observer coverage.
+- **End-to-end smoke** (`tools/e2e_smoke.py`): starts the built fake IdP, observer, API, and client on free loopback ports; drives a real authorization-code + PKCE login; calls `/api/private` and `/api/private-scoped`; checks the observer received all four flow directions with `what_to_notice` explanations; exercises the break-state and break-nonce 400 pages.
+- **CI** (`.github/workflows/ci.yml`): `check`, `e2e`, and `keycloak-smoke` jobs on every push to `main` and every pull request.
+- **Portable binaries**: both client and observer embed their templates/assets, so `bin/client` and `bin/observer` run from any directory; only `.env` / environment variables are needed.

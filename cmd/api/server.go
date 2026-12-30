@@ -8,7 +8,7 @@ import (
 	jwtmiddleware "github.com/auth0/go-jwt-middleware/v3"
 	"github.com/auth0/go-jwt-middleware/v3/validator"
 
-	"myapp/internal/config"
+	"github.com/hamza-m-masood/oidc-anatomy/internal/config"
 )
 
 // Config controls the behavior of the demo API HTTP server.

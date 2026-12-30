@@ -52,6 +52,10 @@ type TrafficEntry struct {
 	ResponseTrunc   bool                `json:"response_truncated,omitempty"`
 	Error           string              `json:"error,omitempty"`
 	Completed       bool                `json:"completed"`
+	// WhatToNotice is a short, plain-language explanation of what this hop
+	// teaches. It is computed by the observer when serving entries so it can
+	// reflect the final status/body without bloating forwarded payloads.
+	WhatToNotice []string `json:"what_to_notice,omitempty"`
 }
 
 // TrafficRecorder stores recent backchannel and frontchannel HTTP exchanges in memory
@@ -127,9 +131,17 @@ func (tr *TrafficRecorder) WrapFrontchannel(next http.Handler) http.Handler {
 
 		reqHeaders := cloneHeadersWithHost(r.Header, host)
 
+		flow := "Browser → Client"
+		if r.URL.Path == "/callback" {
+			// The authorization server never calls the client directly: it
+			// redirects the browser to /callback. Show the full relay path so
+			// it is clear why this is a frontchannel hop.
+			flow = "Authorization Server → Browser → Client"
+		}
+
 		id := tr.begin(TrafficEntry{
 			Channel:        ChannelFrontchannel,
-			Flow:           "Browser → Client",
+			Flow:           flow,
 			Summary:        describeExchange(ChannelFrontchannel, r.URL.Path),
 			StartedAt:      start,
 			Method:         r.Method,
@@ -358,7 +370,7 @@ func TrafficHandler(recorder *TrafficRecorder) http.HandlerFunc {
 		switch r.Method {
 		case http.MethodGet:
 			writeJSON(w, http.StatusOK, map[string]any{
-				"entries": recorder.List(),
+				"entries": WithExplanations(recorder.List()),
 			})
 		case http.MethodDelete:
 			recorder.Clear()
@@ -432,7 +444,7 @@ func streamTraffic(w io.Writer, r *http.Request, recorder *TrafficRecorder, flus
 // writeTrafficSnapshot writes one SSE "snapshot" event containing every
 // recorded entry. It returns false when the client can no longer receive it.
 func writeTrafficSnapshot(w io.Writer, flusher http.Flusher, recorder *TrafficRecorder) bool {
-	payload, err := json.Marshal(map[string]any{"entries": recorder.List()})
+	payload, err := json.Marshal(map[string]any{"entries": WithExplanations(recorder.List())})
 	if err != nil {
 		return false
 	}
@@ -545,6 +557,9 @@ func cloneHeadersWithHost(h http.Header, host string) map[string][]string {
 func deepCopyEntry(e TrafficEntry) TrafficEntry {
 	e.RequestHeaders = cloneHeaders(http.Header(e.RequestHeaders))
 	e.ResponseHeaders = cloneHeaders(http.Header(e.ResponseHeaders))
+	if e.WhatToNotice != nil {
+		e.WhatToNotice = append([]string(nil), e.WhatToNotice...)
+	}
 	return e
 }
 

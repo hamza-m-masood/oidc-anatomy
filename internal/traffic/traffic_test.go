@@ -281,6 +281,18 @@ func TestTrafficRecorderRingBufferEviction(t *testing.T) {
 	}
 }
 
+func TestFrontchannelCallbackFlowLabel(t *testing.T) {
+	recorder := NewTrafficRecorder(10)
+	callback := recorder.WrapFrontchannel(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	callback.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost:3000/callback?code=c&state=s", nil))
+	entries := recorder.List()
+	if len(entries) != 1 || entries[0].Flow != "Authorization Server → Browser → Client" {
+		t.Fatalf("callback flow = %+v, want Authorization Server → Browser → Client", entries)
+	}
+}
+
 func TestTrafficHandlersAndSSEStream(t *testing.T) {
 	recorder := NewTrafficRecorder(10)
 	handler := TrafficHandler(recorder)
