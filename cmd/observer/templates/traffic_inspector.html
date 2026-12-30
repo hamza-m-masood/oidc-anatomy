@@ -582,7 +582,9 @@
 
   .ti-flow-diagram {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
+    max-width: 100%;
     gap: 0.18rem;
     padding: 0.22rem 0.62rem;
     border-radius: 4px;
@@ -1936,6 +1938,7 @@
     // (green), resource->IdP (purple).
     function flowKind(flow) {
       if (!flow) return "";
+      if (flow.indexOf("Authorization Server →") === 0 || flow.indexOf("OIDC Provider → Browser") === 0) return "browser";
       if (flow.indexOf("Protected Resource →") === 0 || flow.indexOf("Resource →") === 0) return "resource";
       if (flow.indexOf("Client → Protected Resource") === 0 || flow.indexOf("Client → Resource") === 0) return "api";
       if (flow.indexOf("Client → OIDC") === 0 || flow.indexOf("Component →") === 0) return "oidc";
@@ -1945,17 +1948,17 @@
     function flowChipText(flow) {
       return String(flow || "").replace(" (mitmproxy)", "");
     }
-    // splitFlow turns "Client → OIDC Provider" into ["Client", "OIDC Provider"];
-    // it also accepts the old ↔ separator and returns null for anything that
-    // isn't a simple two-party direction.
+    // splitFlow turns "Client → OIDC Provider" into ["Client", "OIDC Provider"]
+    // and supports multi-hop paths like "Authorization Server → Browser → Client".
+    // It accepts the old ↔ separator and returns null for non-direction text.
     function splitFlow(flow) {
-      const parts = flowChipText(flow).split(/\s*(?:→|↔)\s*/);
-      return parts.length === 2 && parts[0] && parts[1] ? parts : null;
+      const parts = flowChipText(flow).split(/\s*(?:→|↔)\s*/).filter(Boolean);
+      return parts.length >= 2 ? parts : null;
     }
     function renderFlowDirection(flow) {
       const parts = splitFlow(flow);
       if (!parts) return escapeHtml(flowChipText(flow));
-      return escapeHtml(parts[0]) + ' <span class="ti-flow-arrow">→</span> ' + escapeHtml(parts[1]);
+      return parts.map((part) => escapeHtml(part)).join(' <span class="ti-flow-arrow">→</span> ');
     }
 
     function renderList() {

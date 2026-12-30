@@ -163,9 +163,9 @@ func frontchannelNotes(e TrafficEntry, path, method string, isAPICall bool, stat
 		q := requestQuery(e.URL)
 		notes := []string{}
 		if q.Get("error") != "" {
-			notes = append(notes, "The provider redirected back with an authorization error instead of a code: "+q.Get("error")+".")
+			notes = append(notes, "The authorization server redirected back with an authorization error instead of a code: "+q.Get("error")+".")
 		} else {
-			notes = append(notes, "The provider redirected the browser back to the client with an authorization code and the original state.")
+			notes = append(notes, "The authorization server redirected the browser back to the client with an authorization code and the original state — the captured HTTP request is the browser's GET /callback.")
 		}
 		if status >= 400 || q.Get("error") != "" {
 			notes = append(notes, "The callback was rejected: compare state/nonce expected by the client with what came back, then inspect the error details below.")

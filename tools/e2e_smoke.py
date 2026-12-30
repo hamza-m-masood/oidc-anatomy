@@ -203,6 +203,7 @@ def main():
         flows = {e.get("flow") for e in entries}
         expected_flows = {
             "Browser → Client",
+            "Authorization Server → Browser → Client",
             "Client → OIDC Provider",
             "Client → Protected Resource",
             "Protected Resource → OIDC Provider",

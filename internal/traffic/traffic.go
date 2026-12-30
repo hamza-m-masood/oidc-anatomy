@@ -131,9 +131,17 @@ func (tr *TrafficRecorder) WrapFrontchannel(next http.Handler) http.Handler {
 
 		reqHeaders := cloneHeadersWithHost(r.Header, host)
 
+		flow := "Browser → Client"
+		if r.URL.Path == "/callback" {
+			// The authorization server never calls the client directly: it
+			// redirects the browser to /callback. Show the full relay path so
+			// it is clear why this is a frontchannel hop.
+			flow = "Authorization Server → Browser → Client"
+		}
+
 		id := tr.begin(TrafficEntry{
 			Channel:        ChannelFrontchannel,
-			Flow:           "Browser → Client",
+			Flow:           flow,
 			Summary:        describeExchange(ChannelFrontchannel, r.URL.Path),
 			StartedAt:      start,
 			Method:         r.Method,
